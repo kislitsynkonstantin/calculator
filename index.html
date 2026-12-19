@@ -16,8 +16,9 @@
      оставались зелёными. Зависимости нет — залипать нечему. -->
 <meta name="theme-color" id="themeColorMeta" content="#f0fafa">
 <title>Спецификация Баня-МСК</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231e6c72'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='Arial,sans-serif' font-size='9' font-weight='900' fill='white'%3EБМСК%3C/text%3E%3C/svg%3E" type="image/svg+xml">
-<link rel="apple-touch-icon" href="data:image/png;base64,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">
+<meta name="apple-mobile-web-app-title" content="Калькулятор">
+<link rel="icon" type="image/png" sizes="180x180" href="bmsk-touch-v2.png">
+<link rel="apple-touch-icon" sizes="180x180" href="bmsk-touch-v2.png">
 <link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@300;400;600;800&family=Geologica:wght@300;400;500;600&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
@@ -24514,13 +24515,11 @@ function текущийТон() {
 // вес файла?»). Страница перерисовывает их сама на холсте тем же правилом,
 // что палитра.py: у фирменных пикселей (тон 175–195°) поворачивается тон и
 // убавляется насыщенность, прозрачность и серые остаются. Картинки с белым
-// рисунком (светлый логотип, значок приложения) держат яркость оригинала,
+// рисунком (светлый логотип) держат яркость оригинала,
 // иначе ночью крыша тонет в фоне. Готовое хранится в памяти до перезагрузки.
 const _картинкиТонов = {};
 function основыКартинок() {
-  const прил = document.querySelector('link[rel="apple-touch-icon"]');
-  return { dark: _LOGO_DARK, light: _LOGO_LIGHT,
-           icon: прил ? (прил.dataset.основа || прил.getAttribute('href')) : '' };
+  return { dark: _LOGO_DARK, light: _LOGO_LIGHT };
 }
 function картинкаТона(src) {
   const тон = текущийТон();
@@ -24664,7 +24663,7 @@ async function подготовитьКартинкиТона(тон) {
   if (!тон || _картинкиТонов[тон]) return;
   const п = параметрыТона(тон);
   const о = основыКартинок(), т = {};
-  for (const роль of ['dark', 'light', 'icon']) {
+  for (const роль of ['dark', 'light']) {
     if (о[роль]) т[роль] = await _перекраситьКартинку(о[роль], п, роль !== 'dark');
   }
   _картинкиТонов[тон] = т;
@@ -24794,27 +24793,13 @@ function applyTone(tone, save = true) {
   if (тон) document.documentElement.dataset.tone = тон;
   else delete document.documentElement.dataset.tone;
   try { updateHeaderLogo(); updateLoginLogo(); } catch (e) {}
-  // Значки вкладки и приложения: исходные адреса запоминаются при первом
-  // вызове, чтобы возврат к бирюзе вернул их байт в байт.
-  const значок = document.querySelector('link[rel="icon"]');
-  if (значок) {
-    if (!значок.dataset.основа) значок.dataset.основа = значок.getAttribute('href');
-    значок.setAttribute('href', тон ? значок.dataset.основа.replace(/%231e6c72/gi, '%23' + ТОНЫ_ПАЛИТРЫ.значок[тон]) : значок.dataset.основа);
-  }
-  const прил = document.querySelector('link[rel="apple-touch-icon"]');
-  if (прил) {
-    if (!прил.dataset.основа) прил.dataset.основа = прил.getAttribute('href');
-    прил.setAttribute('href', картинкаТона(прил.dataset.основа));
-  }
-  // Картинки тона рисуются на холсте — это доли секунды после выбора; по
-  // готовности логотипы и значок встают в тон, если тон за это время не сменили.
+  // Значок для iOS остаётся статическим PNG при любой теме.
   const корень = document.documentElement;
   if (тон && !_картинкиТонов[тон]) {
     delete корень.dataset.toneReady;
     подготовитьКартинкиТона(тон).then(() => {
       if (текущийТон() !== тон) return;
       try { updateHeaderLogo(); updateLoginLogo(); } catch (e) {}
-      if (прил) прил.setAttribute('href', картинкаТона(прил.dataset.основа));
       window.__картинкиТонаГотовы = тон;
     }).catch(() => {}).then(() => {
       // Не вышло нарисовать — показываем что есть: скрытый логотип хуже

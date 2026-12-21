@@ -34602,6 +34602,8 @@ function collectState() {
     project: proj ? {
       name: projName,
       isCustom: isCustomProj,
+      ...(isCustomProj && proj._cloudId ? { cloudId: proj._cloudId } : {}),
+      ...(isCustomProj && proj._params ? { params: {...proj._params} } : {}),
       data: [...proj]
     } : null,
     thickness: currentThickness,
@@ -34720,6 +34722,32 @@ function теньБазового(п) {
   return !!(п && !п._cloudId && PROJECTS.some(b => b[0] === п[0]));
 }
 
+// У одноимённых ручных проектов могут различаться площади и цены.
+// В старых снимках нет id. База может вернуть этажность и площади строками.
+function совпадаетПроект(п, данные) {
+  return Array.isArray(п) && п.length === данные.length && данные.every((v, i) =>
+    v === п[i] || (i !== 0 && i !== 5 && v != null && п[i] != null && String(v) === String(п[i])));
+}
+
+function проектИзСнимка(state) {
+  const { project, customProjects: список = [] } = state;
+  const подходит = п => совпадаетПроект(п, project.data);
+  const свои = customProjects.filter(подходит);
+  // ID служит только для поиска. Не присваиваем чужой облачный ID локальной копии.
+  let п = (project.cloudId && свои.find(x => x._cloudId === project.cloudId))
+    || свои.find(x => x._cloudId) || свои[0];
+  const запись = (список || []).find(x => x && подходит(x.data));
+  const параметры = project.params || запись?.params;
+  if (!п) {
+    п = [...project.data];
+    п._tech = currentTech;
+    customProjects.push(п);
+  }
+  if (параметры && !п._params) п._params = {...параметры};
+  if (!state.matrixOverrides && запись?.matrixOv) matrixOverrides.set(п, {...запись.matrixOv});
+  return п;
+}
+
 // Раскладка сохранённого расчёта — не правка того, кто его открыл. Пока она
 // идёт, журнал не пишет ни толщину, ни «Реквизиты заполнены»: иначе открытие
 // чужого пресета записывалось бы правками открывшего с кодом пресета, и в
@@ -34795,6 +34823,10 @@ function разложитьРасчёт(state) {
   for (let i = customProjects.length - 1; i >= 0; i--) {
     if (теньБазового(customProjects[i])) customProjects.splice(i, 1);
   }
+  // Не смешиваем цены и параметры одноимённых проектов при обходе списка.
+  const выбранСвой = state.project?.isCustom && Array.isArray(state.project.data)
+    && state.project.data[0] === state.project.name
+    && !PROJECTS.some(b => b[0] === state.project.name);
   // Restore custom projects first
   if (state.customProjects && state.customProjects.length) {
     state.customProjects.forEach(cp => {
@@ -34802,6 +34834,7 @@ function разложитьРасчёт(state) {
       // снимках лежат такие копии, и из них в списке появлялся двойник со
       // звездой, а у названия — значок папки (Константин, 26.09.2026).
       if (!cp || !cp.data || PROJECTS.some(b => b[0] === cp.data[0])) return;
+      if (выбранСвой && cp.data[0] === state.project.name) return;
       // Check if already exists in customProjects by name
       const exists = customProjects.find(p => p[0] === cp.data[0]);
       if (!exists) {
@@ -34830,7 +34863,7 @@ function разложитьРасчёт(state) {
     const pname = state.project.name;
     // Свой проект из аккаунта — первым (у него свои цены опций), затем проект
     // из списка, и только потом копия из снимка.
-    let found = customProjects.find(p => p[0] === pname && p._cloudId)
+    let found = выбранСвой ? проектИзСнимка(state) : customProjects.find(p => p[0] === pname && p._cloudId)
       || PROJECTS.find(p => p[0] === pname)
       || customProjects.find(p => p[0] === pname);
 

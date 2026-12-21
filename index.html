@@ -11917,20 +11917,20 @@ function входПоказатьКто() {
     <div class="card-title"><span class="dot"></span>Реквизиты</div>
     <div class="field">
       <label>Менеджер</label>
-      <input type="text" id="managerName" placeholder="Фамилия Имя Отчество" onfocus="alРеквизитФокус('managerName')" oninput="безЦифр(this);calc();alРеквизитыТронуты();if(typeof collabSectionChanged==='function')collabSectionChanged('req')">
+      <input type="text" id="managerName" placeholder="Фамилия Имя Отчество" onfocus="alРеквизитФокус('managerName')" oninput="безЦифр(this);безЗаписиВОбщий(calc);alРеквизитыТронуты();if(typeof collabSectionChanged==='function')collabSectionChanged('req')">
     </div>
     <div class="field">
       <label>Заказчик</label>
-      <input type="text" id="clientName" placeholder="Фамилия Имя Отчество" onfocus="alРеквизитФокус('clientName')" oninput="безЦифр(this);calc();alРеквизитыТронуты();if(typeof collabSectionChanged==='function')collabSectionChanged('req')">
+      <input type="text" id="clientName" placeholder="Фамилия Имя Отчество" onfocus="alРеквизитФокус('clientName')" oninput="безЦифр(this);безЗаписиВОбщий(calc);alРеквизитыТронуты();if(typeof collabSectionChanged==='function')collabSectionChanged('req')">
     </div>
     <div style="display:flex;gap:12px;flex-wrap:wrap;">
       <div class="field contract-field">
         <label>№ договора подряда</label>
-        <input type="text" id="contractNumber" placeholder="00000000" onfocus="alРеквизитФокус('contractNumber')" oninput="calc();alРеквизитыТронуты();if(typeof collabSectionChanged==='function')collabSectionChanged('req')">
+        <input type="text" id="contractNumber" placeholder="00000000" onfocus="alРеквизитФокус('contractNumber')" oninput="безЗаписиВОбщий(calc);alРеквизитыТронуты();if(typeof collabSectionChanged==='function')collabSectionChanged('req')">
       </div>
       <div class="field contract-field">
         <label>Дата договора</label>
-        <input type="date" id="contractDate" onfocus="alРеквизитФокус('contractDate')" oninput="this.classList.toggle('empty',!this.value);calc();alРеквизитыТронуты();if(typeof collabSectionChanged==='function')collabSectionChanged('req')" onchange="this.classList.toggle('empty',!this.value);calc();alРеквизитыТронуты();if(typeof collabSectionChanged==='function')collabSectionChanged('req')" class="empty" style="min-width:0;width:100%;">
+        <input type="date" id="contractDate" onfocus="alРеквизитФокус('contractDate')" oninput="this.classList.toggle('empty',!this.value);безЗаписиВОбщий(calc);alРеквизитыТронуты();if(typeof collabSectionChanged==='function')collabSectionChanged('req')" onchange="this.classList.toggle('empty',!this.value);безЗаписиВОбщий(calc);alРеквизитыТронуты();if(typeof collabSectionChanged==='function')collabSectionChanged('req')" class="empty" style="min-width:0;width:100%;">
       </div>
     </div>
     <!-- Contract Data button + status pill -->
@@ -14750,7 +14750,7 @@ function updateProjectInfo() {
 function кнопкаПроектаПриЗамке() {
   const кн = document.getElementById('btnProjectEdit');
   if (!кн || !selectedProject) return;
-  const заперт = typeof замокПресетаЗакрыт === 'function' && замокПресетаЗакрыт();
+  const заперт = typeof расчётТолькоДляЧтения === 'function' && расчётТолькоДляЧтения();
   кн.classList.toggle('btn-project-view', заперт);
   if (!заперт) {
     if (кн.dataset.zamok) { delete кн.dataset.zamok; updateProjectInfo(); }
@@ -14839,7 +14839,7 @@ function openEditProject() {
   const свой = customProjects.includes(selectedProject);
   // Под закрытым замком общего пресета окно — только для чтения, и свой
   // проект в нём не правится: правка ушла бы мимо запертого расчёта.
-  const isCustom = свой && !(typeof замокПресетаЗакрыт === 'function' && замокПресетаЗакрыт());
+  const isCustom = свой && !(typeof расчётТолькоДляЧтения === 'function' && расчётТолькоДляЧтения());
   const isOverridden = projectOverrides.has(selectedProject);
 
   document.getElementById('epName').value = name;
@@ -14929,7 +14929,7 @@ function openEditProject() {
     : свой ? 'Пресет заблокирован — данные проекта только для просмотра.'
     : 'Данные базового проекта — только для просмотра.';
 
-  const подЗамком = typeof замокПресетаЗакрыт === 'function' && замокПресетаЗакрыт();
+  const подЗамком = typeof расчётТолькоДляЧтения === 'function' && расчётТолькоДляЧтения();
   document.getElementById('epResetBtn').style.display = (isOverridden && !подЗамком) ? '' : 'none';
   document.getElementById('epDeleteBtn').style.display = isCustom ? '' : 'none';
 
@@ -15185,7 +15185,7 @@ function closeEditProject() {
 
 function confirmEditProject() {
   if (!selectedProject) return;
-  if (typeof замокПресетаЗакрыт === 'function' && замокПресетаЗакрыт()) {
+  if (typeof расчётТолькоДляЧтения === 'function' && расчётТолькоДляЧтения()) {
     showToast('Пресет заблокирован — правки закрыты'); return;
   }
   // Проект каталога: сохраняются только пустые этажность и форма кровли.
@@ -15322,7 +15322,7 @@ function confirmEditProject() {
 
 function resetEditProject() {
   if (!selectedProject || !projectOverrides.has(selectedProject)) return;
-  if (typeof замокПресетаЗакрыт === 'function' && замокПресетаЗакрыт()) return;
+  if (typeof расчётТолькоДляЧтения === 'function' && расчётТолькоДляЧтения()) return;
   const original = projectOverrides.get(selectedProject);
   original.forEach((val, i) => { selectedProject[i] = val; });
   projectOverrides.delete(selectedProject);
@@ -18121,6 +18121,7 @@ function applyExclusions() {
 }
 
 function toggleOpt(optId) {
+  if (специалистВОбщем()) return;
   const chk = document.getElementById('chk_' + optId);
   const lbl = document.getElementById('lbl_' + optId);
   if (!chk || !lbl) return;
@@ -18997,6 +18998,7 @@ function calc() {
 let globalHiding = false;
 
 function toggleHideAll() {
+  if (специалистВОбщем()) return;
   globalHiding = !globalHiding;
   // Состояние глаза — в настройках аккаунта.
   appSettings.eyeActive = globalHiding;
@@ -19663,7 +19665,7 @@ function холстИзменился() {
   // в открытой карточке меняется сам, без повторного открытия.
   try { снимкиПоВидам(); освежитьОткрытуюПроверку(); } catch (e) {}
   if (typeof _идётВосстановление !== 'undefined' && _идётВосстановление > 0) return;
-  try { пометитьПравку('spec'); } catch (e) {}
+  try { пометитьПравку(специалистВОбщем() ? 'canvas' : 'spec'); } catch (e) {}
 }
 
 /* Метка вида на снимке — «Визуализация» или «Планировка»: ровно то, куда
@@ -20528,7 +20530,7 @@ function rdПункт(id, сколько) {
   // обещает сброс, которого не будет. Звёзды опций — отметка менеджера, не
   // пресета; «Сбросить всё» не пункт этого списка и закрывает пресет
   // (Константин, 26.09.2026, снимком меню в общем пресете).
-  if (id !== 'rdStars' && typeof замокПресетаЗакрыт === 'function' && замокПресетаЗакрыт()) сколько = 0;
+  if (id !== 'rdStars' && typeof расчётТолькоДляЧтения === 'function' && расчётТолькоДляЧтения()) сколько = 0;
   const активен = сколько > 0;
   el.disabled = !активен;
   el.classList.toggle('rd-off', !активен);
@@ -20577,7 +20579,7 @@ function updateResetDropdownVisibility() {
   if (подсказка) {
     const серых = document.querySelectorAll('#resetDropdownMenu .reset-dropdown-item.rd-off').length;
     подсказка.style.display = серых ? 'block' : 'none';
-    подсказка.textContent = (typeof замокПресетаЗакрыт === 'function' && замокПресетаЗакрыт())
+    подсказка.textContent = (typeof расчётТолькоДляЧтения === 'function' && расчётТолькоДляЧтения())
       ? 'Пресет не правится — «Сбросить всё» закроет его и начнёт чистый расчёт'
       : 'Серым — то, чего в расчёте пока нет';
   }
@@ -20656,6 +20658,7 @@ function closePrintParamsDrop() {
   if (arrow) arrow.style.transform = '';
 }
 function togglePrintParams() {
+  if (специалистВОбщем()) return;
   printShowParams = !printShowParams;
   const check = document.getElementById('printParamsParamsCheck');
   if (check) check.style.opacity = printShowParams ? '1' : '0';
@@ -20663,6 +20666,7 @@ function togglePrintParams() {
   buildPrintDoc();
 }
 function togglePrintHideSectionTotals() {
+  if (специалистВОбщем()) return;
   printHideSectionTotals = !printHideSectionTotals;
   const check = document.getElementById('printParamsHideTotalsCheck');
   if (check) check.style.opacity = printHideSectionTotals ? '0' : '1';
@@ -20799,7 +20803,7 @@ function togglePrintImages(изМеню) {
   // автообновление сам: при закрытом окне печати документ не пересобирается,
   // и от сборки об этой правке узнать неоткуда. Правка расчёта — пресет
   // запомнит выключатель.
-  пометитьПравку('spec');
+  пометитьПравку(специалистВОбщем() ? 'imagesPrint' : 'spec');
 }
 
 let imageCardCollapsed = true;
@@ -25470,6 +25474,40 @@ function confirmClearContractData() {
   );
 }
 
+// В ранних пресетах оба номера могли заполниться до окончания ввода.
+// Восстанавливаем только совпадающую пару с укороченной числовой основой.
+// При последующих правках следуют за общим номером лишь привязанные поля.
+function обновитьНомераДоговоров(прежний) {
+  const общий = document.getElementById('contractNumber').value.trim();
+  const осн = document.getElementById('cdContractNumKar');
+  const отд = document.getElementById('cdContractNumO');
+  const первый = осн.value.trim().match(/^(.+)-(КАР|КБ|ПАР)$/);
+  const второй = отд.value.trim().match(/^(.+)-ОТД$/);
+  if (прежний === undefined) {
+    if (!первый || первый[1] !== второй?.[1] || !/^\d+$/.test(общий) ||
+        !общий.startsWith(первый[1]) || общий === первый[1]) return false;
+    прежний = первый[1];
+  }
+  if (!прежний || прежний === общий) return false;
+  let изменено = false;
+  for (const [поле, номер, код] of [[осн, первый?.[1], первый?.[2]], [отд, второй?.[1], 'ОТД']]) {
+    if (номер !== прежний) continue;
+    поле.value = общий ? общий + '-' + код : '';
+    изменено = true;
+  }
+  return изменено;
+}
+
+const полеНомераДоговора = document.getElementById('contractNumber');
+полеНомераДоговора.addEventListener('beforeinput', () => {
+  полеНомераДоговора.dataset.beforeNumber = полеНомераДоговора.value.trim();
+});
+полеНомераДоговора.addEventListener('input', () => {
+  const прежний = полеНомераДоговора.dataset.beforeNumber;
+  delete полеНомераДоговора.dataset.beforeNumber;
+  if (обновитьНомераДоговоров(прежний)) saveContractData();
+});
+
 // ── Open / close Contract Data modal ──
 function openContractDataModal() {
   loadContractData();
@@ -27453,7 +27491,7 @@ let _ордер = { договор: 1, номер: '', выдан: false, дат
 // выписывают и после неё.
 let _правкаОрдера = false;
 function можноПравитьОрдер() {
-  return РОЛИ_ПРАВКИ_ДОГОВОРА.includes(window._sbProfile?.role) && договорДоступен();
+  return !специалистВОбщем() && РОЛИ_ПРАВКИ_ДОГОВОРА.includes(window._sbProfile?.role) && договорДоступен();
 }
 function правкаСуммыОрдера(дог, no) {
   const п = ((_ордер.суммы || {})[дог] || {})[no];
@@ -28029,7 +28067,7 @@ let _правкаДоговора = false;      // режим правки в о
 let _правитсяПункт = '';           // пункт, открытый для правки
 const _типовыеПункты = { kar: {}, otd: {}, pok: {}, par: {} };  // последняя сборка: типовой текст и метки по номеру
 function можноПравитьДоговор() {
-  return РОЛИ_ПРАВКИ_ДОГОВОРА.includes(window._sbProfile?.role) && договорДоступен() && !договорПодписан();
+  return !специалистВОбщем() && РОЛИ_ПРАВКИ_ДОГОВОРА.includes(window._sbProfile?.role) && договорДоступен() && !договорПодписан();
 }
 function видДоговораОкна() { return видДоговора(договорОкна()) || 'kar'; }
 function правкиВида(вид) { return (_правкиДоговора && _правкиДоговора[вид]) || {}; }
@@ -31054,7 +31092,7 @@ function optSearchRowClick(e, i) {
 function optSearchToggle(type, id, secKey, checked) {
   // Enter в строке поиска включает опцию помимо нажатия по строке — замок
   // держим и здесь.
-  if (typeof замокПресетаЗакрыт === 'function' && замокПресетаЗакрыт()) {
+  if (typeof расчётТолькоДляЧтения === 'function' && расчётТолькоДляЧтения()) {
     showToast('Пресет заблокирован — правки закрыты');
     renderOptSearchResults();
     return;
@@ -32965,6 +33003,7 @@ function парнаяОткрытьСнимок(state) {
                    сумма: state.discountAmt, наличные: state.cashDiscount, до: state.discountUntil });
   if (state.contractData && typeof CD_FIELDS !== 'undefined') {
     CD_FIELDS.forEach(([ид]) => { const е = поле(ид); if (е && state.contractData[ид] != null) е.value = state.contractData[ид]; });
+    обновитьНомераДоговоров();
     try { saveContractData(); } catch (e) {}
     try { updateContractDataStatus(); } catch (e) {}
   }
@@ -34538,7 +34577,7 @@ document.getElementById('presetPanel').addEventListener('click', function(e) {
 function collectState() {
   const proj = selectedProject;
   const projName = proj ? proj[0] : null;
-  const isCustomProj = proj ? customProjects.includes(proj) : false;
+  const isCustomProj = proj ? customProjects.includes(proj) && !proj._изКаталога : false;
 
   // Collect matrixOverrides for selected project
   const matrixOv = {};
@@ -34602,7 +34641,7 @@ function collectState() {
     project: proj ? {
       name: projName,
       isCustom: isCustomProj,
-      ...(isCustomProj && proj._cloudId ? { cloudId: proj._cloudId } : {}),
+      ...(isCustomProj && idИсходногоПроекта(proj) ? { cloudId: idИсходногоПроекта(proj) } : {}),
       ...(isCustomProj && proj._params ? { params: {...proj._params} } : {}),
       data: [...proj]
     } : null,
@@ -34719,7 +34758,7 @@ function collectState() {
 // Тень базового проекта: копия проекта из списка, заведённая не пользователем
 // (у своих проектов есть _cloudId), а восстановлением старого снимка.
 function теньБазового(п) {
-  return !!(п && !п._cloudId && PROJECTS.some(b => b[0] === п[0]));
+  return !!(п && !п._cloudId && !п._ручнойИзПресета && PROJECTS.some(b => b[0] === п[0]));
 }
 
 // У одноимённых ручных проектов могут различаться площади и цены.
@@ -34729,22 +34768,39 @@ function совпадаетПроект(п, данные) {
     v === п[i] || (i !== 0 && i !== 5 && v != null && п[i] != null && String(v) === String(п[i])));
 }
 
-function проектИзСнимка(state) {
-  const { project, customProjects: список = [] } = state;
-  const подходит = п => совпадаетПроект(п, project.data);
-  const свои = customProjects.filter(подходит);
-  // ID служит только для поиска. Не присваиваем чужой облачный ID локальной копии.
-  let п = (project.cloudId && свои.find(x => x._cloudId === project.cloudId))
-    || свои.find(x => x._cloudId) || свои[0];
-  const запись = (список || []).find(x => x && подходит(x.data));
+// Ссылка на исходный проект не даёт локальной копии права записи в него.
+function idИсходногоПроекта(п) {
+  return п._cloudId || п._исходныйId;
+}
+
+function совпадаютПоляПроекта(а = {}, б = {}) {
+  return Object.keys(а).length === Object.keys(б).length &&
+    Object.keys(а).every(ключ => а[ключ] === б[ключ]);
+}
+
+function проектИзСнимка(state, копии) {
+  const { project, matrixOverrides: цены } = state;
+  const совпали = копии.filter(x => совпадаетПроект(x.data, project.data));
+  // До появления project.params различаем одинаковые размеры по ценам опций.
+  const запись = (цены && совпали.find(x => совпадаютПоляПроекта(x.matrixOv || {}, цены)))
+    || (совпали.length === 1 ? совпали[0] : null);
   const параметры = project.params || запись?.params;
+  const матрица = цены || запись?.matrixOv;
+  const подходящие = customProjects.filter(п =>
+    совпадаетПроект(п, project.data) && !п._изКаталога &&
+    (!project.cloudId || idИсходногоПроекта(п) === project.cloudId) &&
+    (!матрица || совпадаютПоляПроекта(matrixOverrides.get(п), матрица)) &&
+    (!параметры || !п._params || совпадаютПоляПроекта(п._params, параметры)));
+  let п = подходящие.find(x => x._cloudId) || подходящие[0];
   if (!п) {
     п = [...project.data];
     п._tech = currentTech;
+    п._ручнойИзПресета = true;
+    if (project.cloudId) п._исходныйId = project.cloudId;
+    if (матрица && Object.keys(матрица).length) matrixOverrides.set(п, {...матрица});
     customProjects.push(п);
   }
   if (параметры && !п._params) п._params = {...параметры};
-  if (!state.matrixOverrides && запись?.matrixOv) matrixOverrides.set(п, {...запись.matrixOv});
   return п;
 }
 
@@ -34823,50 +34879,45 @@ function разложитьРасчёт(state) {
   for (let i = customProjects.length - 1; i >= 0; i--) {
     if (теньБазового(customProjects[i])) customProjects.splice(i, 1);
   }
-  // Не смешиваем цены и параметры одноимённых проектов при обходе списка.
-  const выбранСвой = state.project?.isCustom && Array.isArray(state.project.data)
-    && state.project.data[0] === state.project.name
-    && !PROJECTS.some(b => b[0] === state.project.name);
-  // Restore custom projects first
-  if (state.customProjects && state.customProjects.length) {
-    state.customProjects.forEach(cp => {
-      // Проект, который есть в списке проектов, не заводится своим: в старых
-      // снимках лежат такие копии, и из них в списке появлялся двойник со
-      // звездой, а у названия — значок папки (Константин, 26.09.2026).
-      if (!cp || !cp.data || PROJECTS.some(b => b[0] === cp.data[0])) return;
-      if (выбранСвой && cp.data[0] === state.project.name) return;
-      // Check if already exists in customProjects by name
-      const exists = customProjects.find(p => p[0] === cp.data[0]);
-      if (!exists) {
-        const newP = [...cp.data];
-        // Технология уже переключена выше по состоянию снимка, поэтому
-        // customProjects указывает на нужный набор, а _tech проставляем сами:
-        // без него проект из пресета уехал бы в базу как каркасный.
-        newP._tech = currentTech;
-        if (cp.params) newP._params = {...cp.params};
-        customProjects.push(newP);
-        if (cp.matrixOv && Object.keys(cp.matrixOv).length) {
-          matrixOverrides.set(newP, {...cp.matrixOv});
-        }
-      } else {
-        if (cp.params && !exists._params) exists._params = {...cp.params};
-        // Already in customProjects — still re-apply matrixOv in case it changed
-        if (cp.matrixOv && Object.keys(cp.matrixOv).length) {
-          matrixOverrides.set(exists, {...cp.matrixOv});
-        }
-      }
-    });
+  const проект = state.project;
+  const копии = Array.isArray(state.customProjects)
+    ? state.customProjects.filter(cp => Array.isArray(cp?.data) && cp.data[0]) : [];
+  // Остальные проекты снимка не должны менять уже открытые проекты аккаунта.
+  for (const cp of копии) {
+    const имя = cp.data[0];
+    if (имя === проект?.name || PROJECTS.some(b => b[0] === имя)
+        || customProjects.some(p => p[0] === имя)) continue;
+    const п = [...cp.data];
+    п._tech = currentTech;
+    if (cp.params) п._params = {...cp.params};
+    if (cp.matrixOv && Object.keys(cp.matrixOv).length) matrixOverrides.set(п, {...cp.matrixOv});
+    customProjects.push(п);
   }
 
-  // Restore selected project
-  if (state.project) {
-    const pname = state.project.name;
-    // Свой проект из аккаунта — первым (у него свои цены опций), затем проект
-    // из списка, и только потом копия из снимка.
-    let found = выбранСвой ? проектИзСнимка(state) : customProjects.find(p => p[0] === pname && p._cloudId)
-      || PROJECTS.find(p => p[0] === pname)
-      || customProjects.find(p => p[0] === pname);
+  if (проект) {
+    const pname = проект.name;
+    const база = PROJECTS.find(p => p[0] === pname);
+    const данные = Array.isArray(проект.data) && проект.data[0] === pname ? проект.data : null;
+    const ручной = данные && (проект.isCustom === true ||
+      (проект.isCustom == null && копии.some(cp => совпадаетПроект(cp.data, данные))));
+    // В старых снимках встречаются копии каталога без признаков ручной правки.
+    const тень = ручной && база && совпадаетПроект(база, данные) &&
+      !проект.cloudId && !проект.params && !Object.keys(state.matrixOverrides || {}).length;
+    let found;
+    if (ручной && !тень) {
+      found = проектИзСнимка(state, копии);
+    } else if (база) {
+      // Сохраняем прежний приоритет аккаунта только для эквивалентной копии.
+      found = customProjects.find(p => p._cloudId && совпадаетПроект(p, база) &&
+        !p._params && совпадаютПоляПроекта(matrixOverrides.get(p), state.matrixOverrides || {})) || база;
+    } else {
+      found = customProjects.find(p => данные ? совпадаетПроект(p, данные) : p[0] === pname);
+    }
 
+    if (!found && !данные) {
+      showToast('В пресете нет данных проекта');
+      return;
+    }
     if (!found) {
       // Project not in base — restore as archive custom project
       found = [...state.project.data];
@@ -34881,8 +34932,9 @@ function разложитьРасчёт(state) {
     selectedProject = found;
 
     // Apply matrixOverrides for selected project (from state.matrixOverrides)
-    if (state.matrixOverrides && Object.keys(state.matrixOverrides).length) {
-      matrixOverrides.set(found, {...state.matrixOverrides});
+    if (!ручной && state.matrixOverrides) {
+      if (Object.keys(state.matrixOverrides).length) matrixOverrides.set(found, {...state.matrixOverrides});
+      else matrixOverrides.delete(found);
     }
   }
 
@@ -35181,6 +35233,7 @@ function разложитьРасчёт(state) {
       const el = document.getElementById(id);
       if (el && state.contractData[id] != null) el.value = state.contractData[id];
     });
+    обновитьНомераДоговоров();
     try { saveContractData(); } catch (e) {}
     try { updateContractDataStatus(); } catch (e) {}
   }
@@ -35297,7 +35350,7 @@ function разложитьРасчёт(state) {
     Object.entries(state.ppState).forEach(([k, v]) => { ppState[parseInt(k)] = v; });
   }
 
-  setTimeout(() => {
+  setTimeout(() => безЗаписиВОбщий(() => {
     // Apply por_ values now that all sections are in DOM
     Object.entries(pendingPorValues).forEach(([optId, val]) => {
       const el = document.getElementById('por_' + optId);
@@ -35388,7 +35441,7 @@ function разложитьРасчёт(state) {
     pinIncludedOptsToTop();
     // Refresh conditional notes (stove / roof drainage / snow guards) from restored state
     calc();
-  }, 0);
+  }), 0);
 
   // Final synchronous recalc: guarantees the displayed totals already include the
   // restored kit discount before this function returns (the deferred recalcs above
@@ -40147,8 +40200,12 @@ function приходОбщего(payload) {
         _sharedPresets.unshift(normalize(payload.new));
       } else if (payload.eventType === 'UPDATE') {
         const idx = _sharedPresets.findIndex(p => p.short_code === payload.new.short_code);
-        if (idx !== -1) _sharedPresets[idx] = слитьСтрокуОбщего(_sharedPresets[idx], payload.new);
-        else _sharedPresets.unshift(normalize(payload.new));
+        // В old обычно только short_code. Сравниваем со строкой до уведомления:
+        // переключение замка само по себе не меняет реквизиты расчёта.
+        const previous = _sharedPresets[idx];
+        const updated = слитьСтрокуОбщего(previous, payload.new);
+        if (idx !== -1) _sharedPresets[idx] = updated;
+        else _sharedPresets.unshift(updated);
         // Свой пресет поправили в «Общих» — забираем правку в «Мои».
         const н = payload.new;
         if (_sbUser && н.author_id === _sbUser.id && н.preset_id && н.last_edited_by && н.last_edited_by !== _sbUser.id) {
@@ -40156,7 +40213,7 @@ function приходОбщего(payload) {
         }
         // If this is the preset we're currently editing — patch the calculator
         if (_activeSharedCode && payload.new.short_code === _activeSharedCode) {
-          collabApplyIncoming(payload.new, payload.old);
+          collabApplyIncoming(updated, previous || payload.old);
           // Lock state may have changed remotely (author/admin locked/unlocked) → refresh badge
           if (!payload.old || payload.old.locked !== payload.new.locked) {
             updateSharedModeIndicator();
@@ -40170,6 +40227,44 @@ function приходОбщего(payload) {
       if (_presetTab === 'search') renderGlobalSearch();
 }
 
+function содержимоеСпецификации(spec) {
+  if (!spec) return '';
+  const { savedAt, ...content } = spec;
+  return JSON.stringify(content);
+}
+
+// Простые реквизиты обновляем по месту. Полная раскладка пересоздаёт строки
+// опций, сбивает фокус и закрывает раскрытые редакторы на экране коллеги.
+function применитьРеквизитыОбщего(before, after) {
+  const ids = { manager:'managerName', client:'clientName', contractNumber:'contractNumber', contractDate:'contractDate' };
+  const keys = COLLAB_REQ_KEYS.filter(key => key in after &&
+    JSON.stringify(after[key]) !== JSON.stringify(before[key]));
+  if (keys.some(key => !(key in ids) && key !== 'contractData')) return false;
+  for (const key of keys) {
+    if (key === 'contractData') {
+      for (const [id] of CD_FIELDS) {
+        const field = document.getElementById(id);
+        const value = after.contractData?.[id];
+        if (field && value != null && value !== before.contractData?.[id]) field.value = value;
+      }
+      saveContractData();
+      updateContractDataModalFooter();
+    } else {
+      const field = document.getElementById(ids[key]);
+      const value = after[key] ?? '';
+      field.value = key === 'manager' ? безЦифрВТексте(value) : value;
+      if (key === 'contractDate') field.classList.toggle('empty', !value);
+    }
+  }
+  if (обновитьНомераДоговоров(before.contractNumber) || обновитьНомераДоговоров()) {
+    saveContractData();
+    updateContractDataModalFooter();
+  }
+  al2РеквизитыКакЕсть();
+  _collabLastState.req = JSON.stringify({requisites:after});
+  return true;
+}
+
 // Apply incoming Realtime changes from another user to the active calculator session
 function collabApplyIncoming(newRow, oldRow) {
   // Skip if the change was authored by us (avoid echo)
@@ -40177,12 +40272,16 @@ function collabApplyIncoming(newRow, oldRow) {
 
   // Determine which sections changed by comparing granular fields
   const changed = [];
-  if (JSON.stringify(newRow.spec_state) !== JSON.stringify(oldRow?.spec_state)) changed.push('spec');
+  // savedAt создаётся заново при каждом collectState(), даже без изменения расчёта.
+  if (содержимоеСпецификации(newRow.spec_state) !== содержимоеСпецификации(oldRow?.spec_state)) changed.push('spec');
   if (JSON.stringify(newRow.requisites) !== JSON.stringify(oldRow?.requisites)) changed.push('req');
   if (JSON.stringify(newRow.discount) !== JSON.stringify(oldRow?.discount)) changed.push('disc');
   if (JSON.stringify(newRow.payment_plan) !== JSON.stringify(oldRow?.payment_plan)) changed.push('pp');
 
   if (!changed.length) return;
+
+  if (changed.length === 1 && changed[0] === 'req' &&
+      применитьРеквизитыОбщего(oldRow?.requisites || {}, newRow.requisites || {})) return;
 
   // Merge only changed sections into current state and restore
   const currentState = collectState();
@@ -40193,7 +40292,14 @@ function collabApplyIncoming(newRow, oldRow) {
     COLLAB_SPEC_KEYS.forEach(k => { if (k in incoming) currentState[k] = incoming[k]; });
   }
   if (changed.includes('req')) {
-    COLLAB_REQ_KEYS.forEach(k => { if (k in incoming) currentState[k] = incoming[k]; });
+    // При правке другого реквизита оставляем локальный ввод в остальных полях.
+    const before = oldRow?.requisites || {};
+    const after = newRow.requisites || {};
+    for (const key of COLLAB_REQ_KEYS) {
+      if (key in after && JSON.stringify(after[key]) !== JSON.stringify(before[key])) {
+        currentState[key] = after[key];
+      }
+    }
   }
   if (changed.includes('disc')) {
     COLLAB_DISC_KEYS.forEach(k => { if (k in incoming) currentState[k] = incoming[k]; });
@@ -40208,8 +40314,10 @@ function collabApplyIncoming(newRow, oldRow) {
     // Update _collabLastState so we don't echo-write what we just received
     changed.forEach(sec => {
       const g = splitStateToGranular(currentState);
-      const map = { spec: g.spec_state, req: g.requisites, disc: g.discount, pp: g.payment_plan };
-      _collabLastState[sec] = JSON.stringify({ [sec === 'spec' ? 'spec_state' : sec === 'req' ? 'requisites' : sec === 'disc' ? 'discount' : 'payment_plan']: map[sec] });
+      // Локальный ввод ещё ждёт записи. Отмечаем принятыми только данные из базы.
+      const map = { spec: g.spec_state, req: newRow.requisites, disc: g.discount, pp: g.payment_plan };
+      _collabLastState[sec] = sec === 'spec' ? содержимоеСпецификации(g.spec_state)
+        : JSON.stringify({ [sec === 'req' ? 'requisites' : sec === 'disc' ? 'discount' : 'payment_plan']: map[sec] });
     });
   } catch(e) { console.warn('[collab apply error]', e); }
 }
@@ -40750,6 +40858,14 @@ function отразитьПодписьДоговора() {
   try { отрисоватьЗначокПресета(); } catch (e) {}
   try { обновитьМенюДокумента(); } catch (e) {}
 }
+// Ограничение относится только к открытому общему расчёту.
+function специалистВОбщем() {
+  return typeof _activeSharedCode !== 'undefined' && !!_activeSharedCode &&
+    window._sbProfile?.role === 'specialist';
+}
+function расчётТолькоДляЧтения() {
+  return специалистВОбщем() || замокПресетаЗакрыт();
+}
 function замокПресетаЗакрыт() {
   if (договорПодписан()) return true;
   // Свой пресет, загруженный из «Моих», пока его общая копия открыта для
@@ -40783,18 +40899,25 @@ let _замокПодсказкаКогда = 0;
 // Числовое поле шагает стрелками — и мышью по стрелке у края поля, и
 // клавишами ↑↓ с клавиатуры: для него эти нажатия правящие, а не хождение.
 const ЗАМОК_ЧИСЛО_КЛАВИШИ = new Set(['ArrowUp','ArrowDown','PageUp','PageDown']);
+const поляСпециалиста = '#managerName, #clientName, #contractNumber, #contractDate, ' +
+  '.contract-data-row, #contractDataOverlay, #imageCanvasCard';
+const ограниченныеДействия = '#globalHideBtn, #komplApplyBtn, #cmLayout, ' +
+  '[onclick^="togglePrintParams("], [onclick^="togglePrintHideSectionTotals("]';
 function _замокОтбой(e) {
-  if (!замокПресетаЗакрыт()) return;
+  const ограничен = специалистВОбщем();
+  const заперт = замокПресетаЗакрыт();
+  if (!заперт && !ограничен) return;
   const т = e.target;
   if (!т || !(т instanceof Element)) return;
-  if (!т.closest(ЗАМОК_ЗОНЫ)) return;
+  if (!заперт && т.closest(поляСпециалиста)) return;
+  if (!т.closest(ЗАМОК_ЗОНЫ) && !(ограничен && т.closest(ограниченныеДействия))) return;
   if (т.closest(ЗАМОК_ИСКЛЮЧЕНИЯ)) return;
   // «Сбросить всё» вместе с проектом не правит пресет, а выходит из него к
   // чистому расчёту: пресет остаётся в базе нетронутым. Без проекта в
   // настройке сброса он правил бы открытый расчёт на месте — тогда заперт.
   if (т.closest('.reset-all-item') && (appSettings.resetAllConfig || {}).project !== false) return;
   const число = т.matches('input[type="number"]');
-  if (e.type === 'mousedown' && !число) return;
+  if (e.type === 'mousedown' && !число && !ограничен) return;
   if (e.type === 'keydown') {
     const шаг = число && ЗАМОК_ЧИСЛО_КЛАВИШИ.has(e.key);
     if (!шаг && (ЗАМОК_КЛАВИШИ_МОЖНО.has(e.key) || e.ctrlKey || e.metaKey)) return;
@@ -40812,6 +40935,7 @@ function _замокОтбой(e) {
   if (сейчас - _замокПодсказкаКогда > 2500) {
     _замокПодсказкаКогда = сейчас;
     if (typeof showToast === 'function') showToast(договорПодписан() ? 'Договор подписан — пресет закрыт для правок'
+      : ограничен && !заперт ? 'Специалист может менять только реквизиты и снимки'
       : _activeSharedCode ? 'Пресет заблокирован — правки закрыты'
       : 'Замок открыт — пресет правят в «Общих». Закройте замок, чтобы править здесь');
   }
@@ -40821,6 +40945,14 @@ function _замокОтбой(e) {
 // клавиатуры, вставка и автозамена приходят помимо него.
 ['click','dblclick','mousedown','focusin','keydown','beforeinput','paste','drop','dragstart','change'].forEach(тип =>
   document.addEventListener(тип, _замокОтбой, true));
+// Перетаскивание начинается до click. Не мешаем прокрутке на телефоне.
+for (const type of ['pointerdown', 'touchstart']) {
+  document.addEventListener(type, e => {
+    if (специалистВОбщем() && e.target.closest?.('#optionSections, #paymentPlanBody, #cmLayout')) {
+      e.stopPropagation();
+    }
+  }, {capture:true, passive:true});
+}
 // Safari на iPhone включает :active у кнопок только при слушателе касания на
 // странице — без него нажатие значка не проседает. Слушатель пустой и пассивный.
 document.addEventListener('touchstart', function () {}, { passive: true });
@@ -41403,7 +41535,7 @@ async function подставитьМенеджера() {
   }
   if (!фио || поле.value.trim()) return;
   поле.value = фио;
-  try { calc(); } catch (e) {}
+  try { безЗаписиВОбщий(calc); } catch (e) {}
   // Подставленное в свой пресет в нём и остаётся: первый раз фамилия берётся
   // из аккаунта создателя и сохраняется (Константин, 30.09.2026:
   // «автоматом подставляется первый раз от аккаунта создателя пресета и там
@@ -41877,6 +42009,9 @@ function панельПресетаБезПодписи(о) {
     // себе», и три кнопки с подписями в низ карточки не помещались.
     + звездаЗначка(звездаВкл) + '</button>';
   const все = '<button type="button" class="pc-all" data-act="all">' + ЗНАЧОК_СПИСОК + 'Все пресеты</button>';
+  const разрешённаяПравка = специалистВОбщем()
+    ? 'Доступны реквизиты, визуализация и планировка'
+    : 'Открыт для правки — изменения сохраняются';
   const связи = '<div class="pc-st pc-warm">' + значокРазмером(ЗНАЧОК_В_БРАУЗЕРЕ, 14)
     + '<span>Нет связи — сохранён пока только в этом браузере, в облако уйдёт сам</span></div>';
   let h = '';
@@ -41893,7 +42028,7 @@ function панельПресетаБезПодписи(о) {
     const заперт = поКоду || (_замокВПути.has(о.код) ? _замокВПути.get(о.код) : !!о.sp.locked);
     const дата = датаКарточки(о.sp.updated_at || о.sp.created_at);
     const состояние = поКоду ? 'Открыт по коду — только просмотр, в «Общих» его нет'
-      : заперт ? 'Заблокирован — только просмотр' : (canEditPublic() ? 'Открыт для правки — изменения сохраняются' : 'Только просмотр');
+      : заперт ? 'Заблокирован — только просмотр' : (canEditPublic() ? разрешённаяПравка : 'Только просмотр');
     h += '<div class="pc-meta">Автор: <b>' + escapeHtml(о.sp.author_name || '—') + '</b><br>'
       + (дата ? 'Сохранён ' + escapeHtml(дата) + ' · ' : '') + 'код ' + кодМиниОкна(о.код, true) + '</div>'
       + '<div class="pc-st">' + замокЗначка(заперт, 13, о.код) + '<span>' + состояние + '</span></div>';
@@ -41933,7 +42068,7 @@ function панельПресетаБезПодписи(о) {
       + '<div class="pc-seg-n">' + подсказка + '</div></div>';
   }
   if (о.здесь) h += связи;
-  h += '<div class="pc-st">' + замокЗначка(заперт, 13, о.код) + '<span>' + (заперт ? 'Под замком — меняешь только ты' : 'Открыт для правки — изменения сохраняются') + '</span></div>';
+  h += '<div class="pc-st">' + замокЗначка(заперт, 13, о.код) + '<span>' + (заперт ? 'Под замком — меняешь только ты' : разрешённаяПравка) + '</span></div>';
   // Пока спрашиваем «Снять с публикации?», кнопки внизу не стоят: у вопроса свои.
   return { верх: h, низ: _пкПодтв ? '' : '<button type="button" class="pc-pri pc-lock-btn" data-act="lock"' + (вПути ? ' disabled' : '') + '>' + (заперт ? 'Снять замок' : 'Закрыть замок') + '</button>'
     + звезда + все };
@@ -48718,16 +48853,99 @@ function отметитьПолоскуПресета() {
 }
 window.addEventListener('resize', () => { try { отметитьПолоскуПресета(); } catch (e) {} });
 
-// Called whenever a section changes — schedules a debounced write to preset_links
+// Пересчёт при загрузке и при приёме правки не должен возвращать её в базу.
+// Ограничиваем только синхронный вызов, чтобы не пропустить ввод пользователя.
+let _безЗаписиВОбщий = 0;
+function безЗаписиВОбщий(action) {
+  _безЗаписиВОбщий++;
+  try { return action(); }
+  finally { _безЗаписиВОбщий--; }
+}
+
 function collabSectionChanged(section) {
-  if (!_activeSharedCode || !canEditPublic()) return;
+  if (_раскладкаРасчёта || _безЗаписиВОбщий) return;
+  if (!_activeSharedCode || !canEditPublic() || договорПодписан()) return;
+  if (специалистВОбщем() && !разделыСпециалиста.has(section)) return;
   if (_collabWriteTimers[section]) clearTimeout(_collabWriteTimers[section]);
-  _collabWriteTimers[section] = setTimeout(() => collabWriteSection(section), 1500);
+  const code = _activeSharedCode;
+  _collabWriteTimers[section] = setTimeout(() => {
+    if (_activeSharedCode === code) collabWriteSection(section);
+  }, 1500);
+}
+
+// В общей спецификации вместе со снимками лежат цены, опции и проект.
+// Специалист переносит в свежую строку только разрешённые поля.
+const разделыСпециалиста = new Set(['req', 'canvas', 'imagesPrint']);
+let очередьСпециалиста = Promise.resolve();
+async function сохранитьПоляСпециалиста(code, section, state) {
+  const доступно = () => _activeSharedCode === code && специалистВОбщем() &&
+    canEditPublic() && !договорПодписан();
+  if (!доступно()) return;
+  if (section === 'canvas' && state.canvasImages?.length) {
+    const urls = await uploadCanvasToStorage(code, state.canvasImages);
+    if (urls.length === state.canvasImages.length) {
+      state.canvasImageUrls = urls;
+      delete state.canvasImages;
+    }
+  }
+  for (let attempt = 0; attempt < 2 && доступно(); attempt++) {
+    const { data, error } = await _sb.from('preset_links').select('*').eq('short_code', code).single();
+    if (!доступно()) return;
+    if (error || !data?.is_public || data.locked) throw Error('Пресет недоступен для правки');
+    const legacy = typeof data.state === 'string' ? JSON.parse(data.state) : data.state;
+    const original = { ...legacy, ...mergeGranularToState({ ...data, state:legacy }) };
+    const snapshot = { ...original };
+    if (section === 'req') {
+      for (const key of ['manager','client','contractNumber','contractDate','contractData']) {
+        snapshot[key] = state[key];
+      }
+    } else if (section === 'canvas') {
+      delete snapshot.canvasImages;
+      delete snapshot.canvasImageUrls;
+      if (state.canvasImageUrls) snapshot.canvasImageUrls = state.canvasImageUrls;
+      else snapshot.canvasImages = state.canvasImages;
+    } else {
+      snapshot.printDoc = { ...original.printDoc, images: state.printDoc.images };
+    }
+    const now = new Date().toISOString();
+    const patch = { state:snapshot, updated_at:now, last_edited_at:now, last_edited_by:_sbUser.id };
+    const column = section === 'req' ? 'requisites' : 'spec_state';
+    patch[column] = { ...data[column], ...splitStateToGranular(snapshot)[column] };
+    if (section === 'canvas') {
+      delete patch.spec_state[state.canvasImageUrls ? 'canvasImages' : 'canvasImageUrls'];
+    }
+    // Если за время чтения менеджер изменил расчёт, повторяем с новой строкой.
+    let query = _sb.from('preset_links').update(patch).eq('short_code', code)
+      .eq('locked', false).eq('is_public', true);
+    query = data.updated_at ? query.eq('updated_at', data.updated_at) : query.is('updated_at', null);
+    const result = await query.select('short_code');
+    if (result.error) throw result.error;
+    if (!result.data?.length) continue;
+    const row = _sharedPresets.find(p => p.short_code === code);
+    if (row) Object.assign(row, patch);
+    if (section === 'canvas') запланироватьУборкуСнимков();
+    if (data.author_id === _sbUser.id && data.preset_id) await подтянутьИзОбщего(data.preset_id);
+    return;
+  }
+  throw Error('Пресет изменился');
 }
 
 // Write a single granular section to preset_links
 async function collabWriteSection(section) {
   if (!_activeSharedCode || !canEditPublic() || !_sb || !_sbUser) return;
+  if (договорПодписан()) return;
+  if (специалистВОбщем()) {
+    if (!разделыСпециалиста.has(section)) return;
+    const code = _activeSharedCode;
+    const state = collectState();
+    очередьСпециалиста = очередьСпециалиста.then(() => сохранитьПоляСпециалиста(code, section, state))
+      .catch(error => {
+        console.warn('[общий пресет]', error.message);
+        showToast('Правка не сохранена. Проверьте замок и соединение');
+      });
+    return очередьСпециалиста;
+  }
+  const code = _activeSharedCode;
   const state = collectState();
   // Картинки в общий пресет уходили целиком, в base64: две фотографии с телефона —
   // мегабайты в одной строке, и так на каждую правку. Хуже того, адресов в строке
@@ -48737,7 +48955,7 @@ async function collabWriteSection(section) {
   // вправе только к себе.
   if (state.canvasImages && state.canvasImages.length) {
     try {
-      const адреса = await uploadCanvasToStorage(_activeSharedCode, state.canvasImages);
+      const адреса = await uploadCanvasToStorage(code, state.canvasImages);
       if (адреса.length === state.canvasImages.length) {
         state.canvasImageUrls = адреса;
         delete state.canvasImages;
@@ -48747,6 +48965,7 @@ async function collabWriteSection(section) {
       }
     } catch (e) { console.warn('[общий пресет] выгрузка картинок не удалась', e?.message); }
   }
+  if (_activeSharedCode !== code || !canEditPublic() || договорПодписан()) return;
   let payload = {};
   if (section === 'spec')    payload = { spec_state:   splitStateToGranular(state).spec_state };
   if (section === 'req')     payload = { requisites:   splitStateToGranular(state).requisites };
@@ -48756,9 +48975,8 @@ async function collabWriteSection(section) {
 
   // Skip if nothing changed since last write
   const key = section;
-  const cur = JSON.stringify(payload);
+  const cur = section === 'spec' ? содержимоеСпецификации(payload.spec_state) : JSON.stringify(payload);
   if (_collabLastState[key] === cur) return;
-  _collabLastState[key] = cur;
 
   payload.updated_at    = new Date().toISOString();
   payload.last_edited_by  = _sbUser.id;
@@ -48770,7 +48988,7 @@ async function collabWriteSection(section) {
   try {
     const { error } = await _sb.from('preset_links')
       .update(payload)
-      .eq('short_code', _activeSharedCode);
+      .eq('short_code', code);
     if (error) {
       // Отказ уходил только в консоль браузера. Человек при этом правит чужой
       // расчёт, видит правку на экране и уверен, что она сохранилась, — а база
@@ -48783,8 +49001,9 @@ async function collabWriteSection(section) {
         showToast('Правка не сохранена: этот расчёт чужой и не опубликован');
     } else {
       запланироватьУборкуСнимков();
+      if (_activeSharedCode === code) _collabLastState[key] = cur;
       // Update local cache so we see our own changes in the list
-      const idx = _sharedPresets.findIndex(p => p.short_code === _activeSharedCode);
+      const idx = _sharedPresets.findIndex(p => p.short_code === code);
       if (idx !== -1) Object.assign(_sharedPresets[idx], payload);
       // Свой пресет, открытый из «Общих», — правка сразу и в «Мои».
       const св = idx !== -1 ? _sharedPresets[idx] : null;
@@ -52514,6 +52733,7 @@ function clearAppliedKit() {
 }
 
 async function applyKompl() {
+  if (специалистВОбщем()) return;
   if (!selectedProject) { showToast('Сначала выберите проект'); return; }
   const preset = komplSelected;
   const _итогДоКомпл = al2ИтогДо();

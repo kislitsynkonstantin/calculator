@@ -39168,8 +39168,8 @@ function кнопкаУдаленияИлиЗамка(p, shortCode) {
   const код = shortCode || p.sharedId;
   if (p.publishedAs && код) {
     const sp = свояСтрокаПресета(p.id, код) || _sharedPresets.find(х => х.short_code === код)
-      || { short_code: код, locked: false };
-    return кнопкаЗамкаКарточки(sp, true, true);
+      || { short_code: код, author_id: _sbUser?.id, locked: false };
+    return кнопкаЗамкаКарточки(sp, true);
   }
   return `<button class="pcard-act danger" title="Удалить" onclick="event.stopPropagation();deletePreset('${p.id}')">
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
@@ -40706,6 +40706,7 @@ let _collabLastState = {};      // last written state per section (for change de
 // Правило одно, и держит его замок, а не роль. Константин 19.09.2026:
 // «если автор открыл замок, его может править любой. В этом была идея.
 // Замок открывать и закрывать никто не может кроме автора».
+// Теперь замок опубликованного пресета может переключать также администратор.
 // Значит: замок закрыт — не правит никто, включая автора, пока он сам его
 // не снимет; замок открыт и расчёт опубликован — правит любой, кто вошёл.
 // Роли здесь больше нет: прежде опубликованный расчёт правили только
@@ -40889,20 +40890,26 @@ const ЗАМОК_ОТКРЫТ_SVG = значокЗамка(false, 15, 1.8);
 // рисуется плашка над кнопкой, а длинная фраза замка вылезала за край
 // карточки и на телефоне висела после нажатия (Константин, 27.09.2026:
 // «плашку эту убери»). Состояние видно по самому замку.
-function кнопкаЗамкаКарточки(sp, свой, наМоих) {
+function можноПереключитьЗамокПресета(sp) {
+  return !!(_sbUser && sp?.author_id && (
+    sp.author_id === _sbUser.id || (sp.is_public === true && _sbProfile?.role === 'admin')
+  ));
+}
+function кнопкаЗамкаКарточки(sp, наМоих) {
+  const доступен = можноПереключитьЗамокПресета(sp);
   const вПути = _замокВПути.has(sp.short_code);
   const закрыт = вПути ? _замокВПути.get(sp.short_code) : !!sp.locked;
-  const слова = свой
+  const слова = доступен
     ? (закрыт ? 'Заблокирован — нажмите, чтобы снять замок' : 'Открыт для правки — нажмите, чтобы закрыть замок')
-    : (закрыт ? 'Заблокирован автором — правки закрыты' : 'Открыт для правки');
-  const нажатие = свой
+    : (закрыт ? 'Заблокирован — правки закрыты' : 'Открыт для правки');
+  const нажатие = доступен
     ? `onclick="event.stopPropagation();togglePresetLock('${sp.short_code}')"`
     : 'disabled';
   return `<button type="button" class="${наМоих ? 'pcard-act' : 'btn-shared-act'} btn-shared-lock${закрыт ? ' on' : ''}${вПути ? ' wait' : ''}" data-lock-code="${sp.short_code}" aria-pressed="${закрыт}" aria-busy="${вПути}" aria-label="${слова}" ${нажатие}>`
     + значокЗамка(закрыт, наМоих ? 13 : 15, наМоих ? 1.9 : 1.8, sp.short_code) + '</button>';
 }
 
-// Flip the lock via the security-definer RPC (author only, enforced server-side).
+// Flip the lock via the security-definer RPC (author or administrator of a published preset, enforced server-side).
 // Код берётся из кнопки карточки; без него — открытый сейчас пресет (полоска).
 //
 // Нажатие сразу рисует замок в том состоянии, к которому он идёт, и значок
@@ -40921,14 +40928,15 @@ function кнопкаЗамкаКарточки(sp, свой, наМоих) {
 function перерисоватьЗамок(code) {
   const sp = _sharedPresets.find(p => p.short_code === code);
   if (sp) document.querySelectorAll('.btn-shared-lock[data-lock-code="' + code + '"]')
-    .forEach(к => { к.outerHTML = кнопкаЗамкаКарточки(sp, !к.disabled, к.classList.contains('pcard-act')); });
+    .forEach(к => { к.outerHTML = кнопкаЗамкаКарточки(sp, к.classList.contains('pcard-act')); });
   if (code === _activeSharedCode) updateSharedModeIndicator();
 }
 async function togglePresetLock(код, изЗначка) {
   const code = (typeof код === 'string' && код) || _activeSharedCode;
   if (!code || !_sb || !_sbUser) return;
   const sp = _sharedPresets.find(p => p.short_code === code);
-  if (!sp || sp.author_id !== _sbUser.id) return;
+  if (!можноПереключитьЗамокПресета(sp)) return;
+  const свой = sp.author_id === _sbUser.id;
   if (_замокВПути.has(code)) return;
   _запираюПриПубликации.delete(code);
   const newLocked = !sp.locked;
@@ -40940,7 +40948,7 @@ async function togglePresetLock(код, изЗначка) {
   // замка переводит пресет в „Общие“»): пока замок открыт, правят там, а в
   // «Моих» он только для просмотра. Отложенная правка уходит до замка — после
   // него запись отсюда в общую копию уже не пошла бы.
-  const вОбщие = !newLocked && !_activeSharedCode && !!activePresetId && sp.preset_id === activePresetId;
+  const вОбщие = свой && !newLocked && !_activeSharedCode && !!activePresetId && sp.preset_id === activePresetId;
   try {
     if (вОбщие) await дописатьПравкуПресета();
     const { data, error } = await _sb.rpc('set_preset_lock', { p_code: code, p_locked: newLocked });
@@ -40965,7 +40973,7 @@ async function togglePresetLock(код, изЗначка) {
     // автор по-прежнему правит в «Моих», и без этого слова менеджер решил бы,
     // что заперт и он (Константин, 27.09.2026).
     if (изЗначка === true && code === _activeSharedCode) {
-      надписьЗначка(newLocked ? 'Под замком — правка в «Моих»' : 'Замок снят — правят в «Общих»');
+      надписьЗначка(newLocked ? (свой ? 'Под замком — правка в «Моих»' : 'Под замком — только просмотр') : 'Замок снят — правят в «Общих»');
     } else {
       showToast(newLocked ? 'Пресет заблокирован — в «Общих» его редактировать нельзя'
         : 'Замок снят — в «Общих» пресет открыт для правки');
@@ -40975,7 +40983,7 @@ async function togglePresetLock(код, изЗначка) {
     // вернуть, забираем то, что за это время направили в «Общих», и
     // раскладываем на экран: иначе первая же запись отсюда затёрла бы общую
     // копию тем, что стоит на экране.
-    if (newLocked && !_activeSharedCode && activePresetId && sp.preset_id === activePresetId) {
+    if (свой && newLocked && !_activeSharedCode && activePresetId && sp.preset_id === activePresetId) {
       вернутьАктивныйИзОбщего(activePresetId);
     }
   } catch(e) {
@@ -41593,6 +41601,7 @@ function отрисоватьЗначокПресета() {
     const код = _activeSharedCode;
     const sp = _sharedPresets.find(p => p.short_code === код) || {};
     const свой = !!(_sbUser && sp.author_id === _sbUser.id);
+    const доступен = можноПереключитьЗамокПресета(sp);
     const вПути = _замокВПути.has(код);
     const поКоду = открытПоКоду(sp);
     const заперт = поКоду || (вПути ? _замокВПути.get(код) : !!sp.locked);
@@ -41606,11 +41615,11 @@ function отрисоватьЗначокПресета() {
     з.className = 'pchip pc-shared' + (свой ? '' : ' pc-other') + (заперт ? '' : ' pc-open') + (вПути ? ' pc-wait' : '');
     з.innerHTML = '<button class="pc-body" type="button" aria-haspopup="dialog" aria-label="' + (поКоду ? 'Пресет по коду' : 'Общий пресет') + ' — подробнее">'
       + (поКоду ? значокРазмером(ЗНАЧОК_В_БАЗЕ, 15) : ЗНАЧОК_ГЛОБУС) + '<span class="pc-lbl">' + escapeHtml(надпись) + '</span></button>'
-      + '<button class="pc-lk" type="button"' + (свой ? '' : ' disabled') + (вПути ? ' aria-busy="true"' : '')
-      + ' aria-label="' + (заперт ? (свой ? 'Снять замок' : 'Заблокирован') : (свой ? 'Закрыть замок' : 'Открыт для правки')) + '">'
+      + '<button class="pc-lk" type="button"' + (доступен ? '' : ' disabled') + (вПути ? ' aria-busy="true"' : '')
+      + ' aria-label="' + (заперт ? (доступен ? 'Снять замок' : 'Заблокирован') : (доступен ? 'Закрыть замок' : 'Открыт для правки')) + '">'
       + замокЗначка(заперт, 14, код) + '</button>';
     з.querySelector('.pc-body').onclick = function (e) { e.stopPropagation(); переключитьКарточкуЗначка(); };
-    if (свой) з.querySelector('.pc-lk').onclick = function (e) { e.stopPropagation(); togglePresetLock(код, true); };
+    if (доступен) з.querySelector('.pc-lk').onclick = function (e) { e.stopPropagation(); togglePresetLock(код, true); };
   }
   if (к.classList.contains('show')) заполнитьКарточкуЗначка();
   обновитьСчётчикПроверки();
@@ -48900,7 +48909,7 @@ function карточкаОбщего(sp, поКоду) {
          Замок — сразу за «Открыть»; прежде он стоял после скачивания, тем же
          порядком, что в «Моих» (Константин, 27.09.2026: «поменяй местами Замок и
          Скачать»). У неопубликованного
-         замка нет: закрывать нечего, правки в него и так не идут. */ публ ? кнопкаЗамкаКарточки(sp, isMine) : ''}
+         замка нет: закрывать нечего, правки в него и так не идут. */ публ ? кнопкаЗамкаКарточки(sp) : ''}
       ${isMine && публ ? `<button class="btn-retract"${кнопкаОтозватьЗакрыта(sc)} onclick="retractPreset('${sc}')"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>Отозвать</button>` : ''}
 
 

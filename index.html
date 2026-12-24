@@ -10594,11 +10594,10 @@ function входПоказатьКто() {
 })();
 </script>
 
-<div id="exclTooltip" onclick="event.stopPropagation();спрятатьЗапрет();"></div><div id="ntPop" aria-live="polite"><div id="toastMsg"></div></div>
-<dialog id="ntOthers" aria-labelledby="ntOthersTitle">
-  <div class="nt-head"><span id="ntOthersTitle">Остальные события</span><button type="button" class="nt-pop-x" aria-label="Закрыть список"></button></div>
-  <div class="nt-entries"></div>
-</dialog>
+<div id="exclTooltip" onclick="event.stopPropagation();спрятатьЗапрет();"></div><div id="ntStack">
+  <div id="ntPop" aria-live="polite"><div id="toastMsg"></div></div>
+  <div id="ntOthers" role="region" aria-label="Остальные события" hidden></div>
+</div>
 
 <!-- OPT SEARCH OVERLAY -->
 <div id="optSearchOverlay" onclick="if(event.target===this)closeOptSearch()" style="display:none;position:fixed;inset:0;z-index:5000;background:rgba(0,0,0,0.55);padding:0 16px 16px;box-sizing:border-box;">
@@ -13851,8 +13850,9 @@ function cpToggleEmpty() {
 const уведомленияСверху = (() => {
   const host = document.getElementById('ntPop');
   const toast = document.getElementById('toastMsg');
-  const dialog = document.getElementById('ntOthers');
-  const list = dialog.querySelector('.nt-entries');
+  const stack = document.getElementById('ntStack');
+  const list = document.getElementById('ntOthers');
+  let expanded = false;
   const queue = [];
   let timer, started, serial = 0, owner = _sbUser?.id;
   const svg = path => '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+path+'"/></svg>';
@@ -13875,7 +13875,7 @@ const уведомленияСверху = (() => {
   }
   function resume() {
     const first = queue[0];
-    if (timer != null || first?.ms == null || document.hidden || dialog.open) return;
+    if (timer != null || first?.ms == null || document.hidden || expanded) return;
     started = performance.now();
     timer = setTimeout(() => remove(first), first.ms);
   }
@@ -13921,7 +13921,7 @@ const уведомленияСверху = (() => {
         btn.type='button'; btn.className='nt-pop-go'; btn.textContent=go;
         btn.onclick = () => {
           if (!queue.includes(item) || owner !== _sbUser?.id) return;
-          if (dialog.open) dialog.close();
+          collapse();
           remove(item);
           item.действие();
         };
@@ -13929,17 +13929,40 @@ const уведомленияСверху = (() => {
       }
       if (first && queue.length > 1) {
         const more = document.createElement('button');
-        more.type='button'; more.className='nt-more'; more.textContent='Ещё '+(queue.length-1);
-        more.setAttribute('aria-haspopup','dialog');
-        more.onclick = () => { pause(); dialog.showModal(); renderList(); };
+        more.type='button'; more.className='nt-more';
+        more.setAttribute('aria-controls',list.id);
+        more.onclick = () => {
+          if (expanded) return collapse();
+          pause();
+          expanded = true;
+          renderList();
+        };
         actions.append(more);
       }
     }
     return el;
   }
   function renderList() {
-    if (queue.length < 2) { dialog.close(); return; }
-    list.replaceChildren(...queue.slice(1).map(item => entry(item,false)));
+    expanded = expanded && queue.length > 1;
+    const more = host.querySelector('.nt-more');
+    if (more) {
+      more.setAttribute('aria-expanded',String(expanded));
+      more.innerHTML = (expanded ? 'Свернуть' : 'Ещё '+(queue.length-1)) + svg('M5 9l7 7 7-7');
+    }
+    list.hidden = !expanded;
+    if (expanded) list.replaceChildren(...queue.slice(1).map(item => entry(item,false)));
+    else list.replaceChildren();
+  }
+  function collapse() {
+    if (!expanded) return;
+    expanded = false;
+    if (queue.some(e => e.rank < queue[0].rank)) {
+      queue.sort((a,b) => a.rank-b.rank);
+      render();
+    } else {
+      renderList();
+      resume();
+    }
   }
   function render() {
     const first = queue[0];
@@ -13947,17 +13970,18 @@ const уведомленияСверху = (() => {
     toast.replaceChildren();
     toast.classList.toggle('show',!!first?.short);
     if (first) (first.short ? toast : host).append(entry(first,true));
-    if (dialog.open) renderList();
+    stack.hidden = !first;
+    renderList();
     resume();
   }
   function add(item) {
     if (owner !== _sbUser?.id) { clear(); owner = _sbUser?.id; }
     const duplicate = queue.find(e => e.ключ === item.ключ);
     if (duplicate && !item.short) return;
-    if (dialog.open && duplicate && duplicate === queue[0]) { duplicate.ms = item.ms; return; }
+    if (expanded && duplicate && duplicate === queue[0]) { duplicate.ms = item.ms; return; }
     pause();
     if (duplicate) queue.splice(queue.indexOf(duplicate),1);
-    const pinned = dialog.open ? queue.shift() : null;
+    const pinned = expanded ? queue.shift() : null;
     queue.push(item);
     queue.sort((a,b) => a.rank-b.rank);
     if (pinned) queue.unshift(pinned);
@@ -13973,20 +13997,18 @@ const уведомленияСверху = (() => {
       short:true, rank:error ? 0 : undo ? 1 : 6, ms:duration || Math.max(2800,Math.min(6000,msg.length*50)),
       кнопка:undo ? 'Отменить' : '', действие:undo});
   }
-  dialog.querySelector('.nt-pop-x').innerHTML = cross;
-  dialog.querySelector('.nt-pop-x').onclick = () => dialog.close();
-  dialog.addEventListener('close', () => {
-    if (dialog.open) return;
-    list.replaceChildren();
-    if (queue.some(e => e.rank < queue[0].rank)) {
-      pause();
-      queue.sort((a,b) => a.rank-b.rank);
-      render();
+  stack.hidden = true;
+  document.addEventListener('click', e => {
+    if (expanded && !e.composedPath().includes(stack)) collapse();
+  }, true);
+  window.addEventListener('keydown', e => {
+    if (expanded && e.key === 'Escape') {
+      e.stopPropagation();
+      e.preventDefault();
+      collapse();
+      host.querySelector('.nt-more')?.focus({preventScroll:true});
     }
-    resume();
-  });
-  dialog.addEventListener('keydown', e => { if (e.key === 'Escape') e.stopPropagation(); });
-  dialog.addEventListener('click', e => { if (e.target===dialog) dialog.close(); });
+  }, true);
   document.addEventListener('visibilitychange', () => document.hidden ? pause() : resume());
   return {short, clear, add};
 })();
@@ -56100,13 +56122,41 @@ window.addEventListener('hashchange', function () {
 let _справка = null;        // уже собранный документ
 let _справкаЖдёт = null;    // незавершённый запрос, чтобы не слать второй
 
+// Оформление только в клиенте. Версию, счётчик и признак прочтения ведёт сама справка.
+const стильКарточкиОбновлений = `<style>
+#ch-home .hm-news {
+  position:relative;grid-template-columns:28px minmax(0,1fr) 32px;
+  gap:3px 12px;padding:13px 14px;background:var(--gb);
+  border:1px solid var(--bd);border-radius:12px;line-height:1.4;
+}
+#ch-home .hm-news::before {
+  content:"";grid-area:1/1/3/2;width:28px;height:28px;background:var(--gi);
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Cpath fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round' d='M3 12l7-2 11-6v17l-11-5-7-1zM10 10v6m-5 0 2 8h4l-2-8m15-7 2-2m-2 6h3m-3 4 2 2'/%3E%3C/svg%3E") center/contain no-repeat;
+}
+#ch-home .hm-news .k{grid-area:1/2;font-size:15px;letter-spacing:normal;text-transform:none;color:var(--gi)}
+#ch-home .hm-news .t{grid-area:2/2;font-size:12px;color:var(--bk);overflow-wrap:anywhere}
+#ch-home .hm-news .go{grid-area:1/3/3/4;display:grid;place-items:center;width:32px;height:32px;
+  background:var(--w);border-radius:9px;font-size:0;gap:0}
+#ch-home .hm-news .go svg{grid-area:1/1;width:16px;height:16px}
+#ch-home .hm-news .dot{position:absolute;top:9px;right:9px;grid-area:auto;box-shadow:0 0 0 2px var(--gb)}
+#ch-home .hm-news:is(:hover,:focus-visible){border-color:var(--gm)}
+@media(max-width:350px){
+  #ch-home .hm-news{grid-template-columns:22px minmax(0,1fr) 32px;padding:12px 10px;column-gap:8px}
+  #ch-home .hm-news::before{width:22px;height:22px}
+  #ch-home .hm-news .t{font-size:11px}
+}
+</style>`;
+
 function собратьСправку(части) {
   const оболочка = (части || []).find(ч => ч.part === 'shell');
   if (!оболочка) throw new Error('в базе нет оболочки справки');
   const главы = (части || []).filter(ч => ч.part !== 'shell').map(ч => ч.html).join('\n');
   // Замена функцией, а не строкой: в тексте справки есть знак «$», и
   // String.replace прочитал бы «$&» как ссылку на совпадение.
-  return оболочка.html.replace('<!--ГЛАВЫ-->', () => главы);
+  return оболочка.html
+    .replace('</head>', () => стильКарточкиОбновлений + '</head>')
+    .replace("правок ? ' — ' + правок", "правок ? ' · ' + правок")
+    .replace('<!--ГЛАВЫ-->', () => главы);
 }
 
 async function загрузитьСправку() {
@@ -56236,7 +56286,7 @@ async function openManual(глава) {
   // manual-home-v1: «Это делаем. И тогда сразу открытую боковую панель (как
   // сейчас) не нужно показывать»). Главу называет признак на корне. Меню
   // разделов при первом открытии больше не выезжает (data-menu не шлётся):
-  // оглавление само показывает все главы. Журнал обновлений — строкой «Что
+  // оглавление само показывает все главы. Журнал обновлений — карточкой «Что
   // нового» наверху оглавления, с той же точкой «есть новое».
   const старт = typeof глава === 'string' && /^[a-z-]+$/.test(глава) ? глава : 'home';
   frame.srcdoc = сПалитрой(html).replace(/<html(?=[\s>])/i, '<html data-start="' + старт + '"');
@@ -57174,18 +57224,18 @@ window.addEventListener('message', function(e) {
   font: 400 14px/1.4 Geologica,Inter,sans-serif;
   text-align:left; color:var(--nt-ink);
 }
-#ntPop {
+#ntStack {
   position:fixed; top:calc(12px + env(safe-area-inset-top,0px)); right:16px;
-  z-index:100000; width:min(390px,calc(100vw - 24px)); pointer-events:none;
+  z-index:100000; width:min(390px,calc(100vw - 24px)); box-sizing:border-box;
+  display:flex;flex-direction:column;overflow:hidden;
+  max-height:calc(100dvh - 28px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));
+  background:var(--card-bg);border:1px solid color-mix(in srgb,var(--black) 17%,transparent);
+  border-radius:16px;box-shadow:0 10px 32px #0003;
 }
-#ntPop .nt-pop-i,#ntOthers {
-  background:var(--card-bg); border:1px solid var(--nt-line); border-radius:16px;
-  box-shadow:0 10px 32px #0003; pointer-events:auto;
-}
-#ntPop .nt-pop-i {
-  max-height:calc(85dvh - env(safe-area-inset-top,0px)); overflow:auto;
-  padding:14px 6px 14px 14px;
-}
+#ntStack[hidden],#ntOthers[hidden]{display:none}
+#ntPop {flex:none;max-height:calc(85dvh - env(safe-area-inset-top,0px));overflow:auto;overscroll-behavior:contain}
+#ntStack:has(.nt-more) #ntPop{max-height:60dvh}
+#ntPop .nt-pop-i {padding:14px 6px 14px 14px}
 #ntPop .nt-pop-i,#ntOthers .nt-pop-i {
   display:grid; grid-template-columns:22px minmax(0,1fr) 44px; column-gap:9px;
   align-items:start; overflow-wrap:anywhere; box-sizing:border-box;
@@ -57206,13 +57256,19 @@ body.dark .nt-pop-error .nt-pop-ic{color:#ffbe80}
   width:44px;height:44px;margin:-12px 0;display:grid;place-items:center;color:var(--nt-muted);
 }
 .nt-actions{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;grid-column:2/-1;margin:2px 10px -10px 0}
-.nt-more{margin-left:auto}
-#ntOthers{padding:0;width:min(420px,100vw - 24px);max-height:80dvh;overflow:auto;overscroll-behavior:contain;margin:auto}
-#ntOthers::backdrop{background:#0009}
-#ntOthers .nt-head{position:sticky;top:0;background:var(--card-bg);z-index:1;display:flex;align-items:center;justify-content:space-between;padding:18px 7px 18px 15px;font:600 16px/1.35 Unbounded,Geologica,sans-serif}
-#ntOthers .nt-pop-i{padding:18px 6px 18px 14px;border-top:1px solid var(--nt-line)}
-@media(max-width:600px){#ntPop{right:12px}}
-@media print{#ntPop,#ntOthers{display:none!important}}
+.nt-more{margin-left:auto;display:flex;align-items:center;gap:6px}
+.nt-more svg{width:16px;transition:transform .2s}
+.nt-more[aria-expanded=true] svg{transform:rotate(180deg)}
+#ntOthers{min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+#ntOthers .nt-pop-i{position:relative;padding:14px 6px 14px 14px}
+#ntOthers .nt-pop-i::before{content:"";position:absolute;inset:0 16px auto 45px;height:1px;background:var(--nt-line)}
+#ntOthers .nt-pop-i:first-child::before{left:16px}
+@media(prefers-reduced-motion:no-preference){
+  #ntOthers:not([hidden]){animation:ntExpand .25s ease-out}
+  @keyframes ntExpand{from{max-height:0}to{max-height:100dvh}}
+}
+@media(max-width:600px){#ntStack{right:12px}}
+@media print{#ntStack{display:none!important}}
   /* Полоска загрузки посреди окна, подпись под ней. */
   #bellMenu .nt-load { display:flex; flex-direction:column; align-items:center; gap:12px;
     padding:26px 15px 24px; font-size:0.74rem; color:var(--gray); text-align:center; }

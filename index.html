@@ -13491,6 +13491,7 @@ function onProjectChange() {
   // Reset payment plan state for new project
   ppState = {};
   // Правки текста договора принадлежат расчёту: у нового проекта договор типовой.
+  восстановитьСроки();
   _правкиДоговора = { kar: {}, otd: {}, pok: {}, par: {} };
   // Update custom dropdown label and selected state
   const label = document.getElementById('projectSelectLabel');
@@ -20486,6 +20487,7 @@ function resetEverything() {
   }
 
   if (cfg.project !== false) {
+    восстановитьСроки();
     selectedProject = null;
     setActivePreset(null);
     exitSharedMode(); // also leave shared-preset mode so its banner disappears
@@ -27029,7 +27031,16 @@ function уложитьРеквизиты(д) {
 // ── Build vars from current calculator state (KAR) ──
 // Срок работ — свой у каждого договора: основной 90 рабочих дней, отделка 50
 // (шаблон «Отделка»). Поле «Срок» в окне печати показывает срок открытого договора.
-const _срокДоговора = { 1: 90, 2: 50, 3: 20, par: 30 };
+const стандартныеСроки = Object.freeze({ 1: 90, 2: 50, 3: 20, par: 30 });
+let _срокДоговора = { ...стандартныеСроки };
+function восстановитьСроки(сроки) {
+  _срокДоговора = { ...стандартныеСроки };
+  if (!сроки || typeof сроки !== 'object' || Array.isArray(сроки)) return;
+  for (const [ключ, дни] of Object.entries(сроки)) {
+    if (ключ !== 'par' && !/^[1-9]\d*$/.test(ключ)) continue;
+    if (Number.isInteger(дни) && дни >= 1 && дни <= 999) _срокДоговора[ключ] = дни;
+  }
+}
 // Срок парной — свой ключ: у неё договор тоже первый, а срок не 90 дней.
 function ключСрока(ид) { return видДоговора(ид) === 'par' ? 'par' : ид; }
 // Вид текста договора: основной, отделка или покраска. У прочих договоров
@@ -27049,13 +27060,27 @@ function видДоговора(ид) {
 function договорОкна() { return printActiveContractId != null && видДоговора(printActiveContractId) ? printActiveContractId : 1; }
 function запомнитьСрокДоговора() {
   const п = document.getElementById('contractTermInput');
-  if (п && п.value) _срокДоговора[ключСрока(договорОкна())] = п.value;
+  if (!п) return;
+  if (снимкиЗакрыты()) { показатьСрокДоговора(); return; }
+  const дни = п.valueAsNumber;
+  const ключ = ключСрока(договорОкна());
+  if (!Number.isInteger(дни) || дни < 1 || дни > 999 || _срокДоговора[ключ] === дни) return;
+  _срокДоговора[ключ] = дни;
+  if (_activeSharedCode) collabSectionChanged('req');
+  else пометитьПресетГрязным();
 }
 function имяДоговораОкна(ид) { const в = видДоговора(ид); return в === 'par' ? 'Договор подряда' : в === 'otd' ? 'Договор на отделку' : в === 'pok' ? 'Договор на покраску' : 'Основной договор'; }
 function журналСрокаДоговора(поле) {
+  показатьСрокДоговора();
   const было = поле.dataset.было, стало = поле.value;
   поле.dataset.было = стало;
-  if (!было || !стало || было === стало) return;
+  if (!было || !стало || было === стало || снимкиЗакрыты()) return;
+  // Не теряем правку, если сразу после ввода открыли другой пресет.
+  if (_activeSharedCode && _collabWriteTimers.req) {
+    clearTimeout(_collabWriteTimers.req);
+    delete _collabWriteTimers.req;
+    collabWriteSection('req');
+  } else if (!_activeSharedCode && _presetDirty) автосохранитьПресет();
   try { logEvent('contract_term_changed', logDetails(selectedProject ? selectedProject[0] : null,
     [['Срок · ' + имяДоговораОкна(договорОкна()), было + ' раб. дн.', стало + ' раб. дн.']])); } catch (e) {}
 }
@@ -27073,7 +27098,11 @@ function журналДоговора(вид, ид, ещё) {
 }
 function показатьСрокДоговора() {
   const п = document.getElementById('contractTermInput');
-  if (п) п.value = _срокДоговора[ключСрока(договорОкна())];
+  if (п) {
+    const ид = договорОкна();
+    п.value = _срокДоговора[ключСрока(ид)] ?? ({ kar:90, otd:50, pok:20, par:30 })[видДоговора(ид)];
+    п.readOnly = снимкиЗакрыты();
+  }
 }
 
 // Гарантия договора — по его спецификации (Константин, 22.10.2026, снимками
@@ -31977,6 +32006,7 @@ async function switchTech(код, опц) {
   // Скидка — своя у каждого вида расчёта (см. СКИДКА_ТЕХ).
   try { переложитьСкидку(_былаТех, код); } catch (e) {}
   currentTech = код;
+  восстановитьСроки();
   // Счёт «Заполнено N из M» зависит от расчёта: у парной поля номера отделки нет.
   try { updateContractDataStatus(); } catch (e) {}
   // Ручные проекты подменяются вместе с остальными данными технологии.
@@ -34910,7 +34940,7 @@ function collectState() {
     discountUntil: document.getElementById('discountUntilDate').value || '',
     // Contract data (extras for download)
     contractData: (() => {
-      const out = {};
+      const out = { termDays: { ..._срокДоговора } };
       if (typeof CD_FIELDS !== 'undefined') {
         CD_FIELDS.forEach(([id]) => {
           const el = document.getElementById(id);
@@ -35079,6 +35109,7 @@ function разложитьРасчёт(state) {
     });
     return;
   }
+  восстановитьСроки(state.contractData?.termDays);
   if (currentTech === 'steam') { парнаяОткрытьСнимок(state); return; }
   clearAppliedKit();
   забытьСуммыБезПлощади();
@@ -40541,6 +40572,10 @@ function применитьРеквизитыОбщего(before, after) {
   if (keys.some(key => !(key in ids) && key !== 'contractData')) return false;
   for (const key of keys) {
     if (key === 'contractData') {
+      if (JSON.stringify(before.contractData?.termDays) !== JSON.stringify(after.contractData?.termDays)) {
+        восстановитьСроки(after.contractData?.termDays);
+        if (previewEntity === 'contract') { показатьСрокДоговора(); refreshContractPreview(); }
+      }
       for (const [id] of CD_FIELDS) {
         const field = document.getElementById(id);
         const value = after.contractData?.[id];

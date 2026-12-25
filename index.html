@@ -36393,7 +36393,7 @@ async function openStats() {
     sendToFrame(localEvents, localSource);
     if (!_sbUser || !_sb) return;
     if (!window._sbProfile) {
-      const { data } = await _sb.from('profiles').select('role').eq('id', _sbUser.id).single();
+      const { data } = await _sb.from('profiles').select('role,is_active').eq('id', _sbUser.id).single();
       window._sbProfile = data;
     }
     const isAdmin = _sbProfile?.role === 'admin' || _sbProfile?.role === 'editor';
@@ -41016,7 +41016,7 @@ async function publishPreset(presetId, visibility) {
 
 const ОТОЗВАТЬ_НЕЛЬЗЯ = 'Снять пресет с публикации может только администратор';
 function можноОтозвать() {
-  return !!_sbUser && window._sbProfile?.role === 'admin' && _sbProfile.is_active !== false;
+  return !!_sbUser && window._sbProfile?.role === 'admin' && _sbProfile.is_active === true;
 }
 function менюОтзыва(о) {
   return можноОтозвать() && (о?.вид === 'pub' || (о?.вид === 'other' && о.sp?.is_public === true));
@@ -57091,7 +57091,7 @@ window._sbProfile = null;
 async function loadSbProfile() {
   if (!_sbUser) return;
   try {
-    const { data } = await _sb.from('profiles').select('role,first_name,last_name,app_settings,avatar_url,updates_seen').eq('id', _sbUser.id).single();
+    const { data } = await _sb.from('profiles').select('role,is_active,first_name,last_name,app_settings,avatar_url,updates_seen').eq('id', _sbUser.id).single();
     if (data) data.full_name = [data.first_name, data.last_name].filter(Boolean).join(' ');
     window._sbProfile = data;
     // Роль «База знаний» калькулятор не открывает: вход тут же закроет

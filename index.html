@@ -13427,6 +13427,9 @@ function onProjectChange() {
   } else {
     selectedProject = filteredProjects[idx];
   }
+  исключенияОсновного.clear();
+  printActiveContractId = null;
+  if (selectedProject) printSectionMemory.delete(selectedProject[0]);
   // Свои опции прежнего проекта уходят вместе с ним: их цены считались под
   // него, и в новом проекте они оставались с неверными суммами. Опции каталога
   // остаются отмеченными — их цены берутся из нового проекта сами. Константин
@@ -19029,7 +19032,8 @@ function calc() {
     SECTIONS.forEach(s => {
       const nowEmpty = isPrintSectionEmpty(s.key);
       const wasEmpty = _prevSectionEmpty[s.key];
-      if (wasEmpty === true && nowEmpty === false) {
+      if (wasEmpty === true && nowEmpty === false && (printActiveContractId == null ||
+          contractsConfig.some(c => c.id === printActiveContractId && разделыДляДоговора(c).includes(s.key)))) {
         printActiveSections.add(s.key);
       }
       _prevSectionEmpty[s.key] = nowEmpty;
@@ -20787,11 +20791,21 @@ let printHideSectionTotals = false;
 // запоминалось. Изображения не запоминаются»). «Ссылка» и её автообновление
 // — настройки профиля, они уже в appSettings. Нет записи в снимке — всё по
 // умолчанию: так открываются и пресеты, сохранённые до этой сборки.
+// Только явно снятые разделы основного договора. Пустые разделы остаются
+// доступными, если в расчёт позже добавят позиции.
+let исключенияОсновного = new Set();
+function разделыДляДоговора(c) {
+  return c.id === 1 ? c.sections.filter(k => !исключенияОсновного.has(k)) : c.sections;
+}
 function параметрыПечати() {
-  return { params: !!printShowParams, totals: !printHideSectionTotals, images: !!printImagesEnabled };
+  return { params: !!printShowParams, totals: !printHideSectionTotals, images: !!printImagesEnabled,
+    ...(исключенияОсновного.size ? { mainExcluded: [...исключенияОсновного] } : {}) };
 }
 function задатьПараметрыПечати(п) {
   п = п || {};
+  исключенияОсновного = new Set(Array.isArray(п.mainExcluded) ? п.mainExcluded : []);
+  printActiveContractId = исключенияОсновного.size ? 1 : null;
+  if (selectedProject) printSectionMemory.delete(selectedProject[0]);
   printShowParams = п.params !== false;
   printHideSectionTotals = п.totals === false;
   printImagesEnabled = п.images !== false;
@@ -21063,7 +21077,7 @@ function printSelectContract(cid) {
     printActiveContractId = null;
   } else {
     printActiveContractId = cid;
-    printActiveSections = new Set(c.sections);
+    printActiveSections = new Set(разделыДляДоговора(c));
   }
   renderPrintSectionChecklist();
   buildPrintDoc();
@@ -21187,12 +21201,18 @@ function togglePrintSection(key, checked, focusKey) {
     const чужой = [...printActiveSections].some(k => !свои.has(k));
     const своихНет = ![...printActiveSections].some(k => свои.has(k));
     if (!c || чужой || своихНет) printActiveContractId = null;
+    else if (c.id === 1) {
+      if (checked) исключенияОсновного.delete(key);
+      else исключенияОсновного.add(key);
+      if (!ограниченнаяПравкаОбщего()) пометитьПравку('spec');
+    }
   }
   renderPrintSectionChecklist();
   buildPrintDoc();
   updatePrintSectionsBar();
   if (selectedProject) printSectionMemory.set(selectedProject[0], [...printActiveSections]);
   запомнитьРазделыСпецификации();
+  if (previewEntity === 'contract') renderPreviewEntity();
   // Restore focus — cancellable if arrow key fires before rAF
   const restoreKey = focusKey || key;
   _printFocusRestoreKey = restoreKey;
@@ -21260,7 +21280,10 @@ function openPrintPreview() {
   ]));
   const projKey = selectedProject[0];
   // Restore saved filter for this project, or default to all
-  if (printSectionMemory.has(projKey)) {
+  const состав = contractsConfig.find(c => c.id === printActiveContractId);
+  if (состав) {
+    printActiveSections = new Set(разделыДляДоговора(состав));
+  } else if (printSectionMemory.has(projKey)) {
     printActiveSections = new Set(printSectionMemory.get(projKey));
   } else {
     printActiveSections = new Set(SECTIONS.map(s => s.key));
@@ -23513,7 +23536,7 @@ function printByContracts() {
 
   contractsConfig.forEach((c, ci) => {
     if (!c.sections || c.sections.length === 0) return;
-    printActiveSections = new Set(c.sections);
+    printActiveSections = new Set(разделыДляДоговора(c));
     buildPrintDoc();
     const docEl = document.getElementById('printDoc');
     if (docEl) {
@@ -25205,7 +25228,7 @@ function ppInitContract(contract, итогЗадан) {
 
 function ppInitContractТело(contract, итогЗадан) {
   const total = typeof итогЗадан === 'number' ? итогЗадан : ppGetTotal(contract);
-  const foundationAmt = ppGetFoundationAmt();
+  const foundationAmt = contract.printSubset && !contract.sections.includes('foundation') ? 0 : ppGetFoundationAmt();
   const nonFinal = contract.payments.filter(p => !p.final && !p.finalFixed);
   const hasFinalFixed = contract.payments.some(p => p.finalFixed);
   const hasFinal = contract.payments.some(p => p.final);
@@ -25474,10 +25497,11 @@ function подогнатьПланКЦене(c) {
   const фиксФинал = c.payments.find(p => p.finalFixed);
   const финалБаза = фиксФинал ? фиксФинал.finalFixed : 0;
   const k = total / база;
-  const amounts = st.amounts.map((a, i) => фикс[i] ? (a || 0) : ppRound((a || 0) * k));
+  const amounts = st.amounts.map((a, i) => фикс[i]
+    ? (c.printSubset && !c.sections.includes('foundation') ? 0 : a || 0) : ppRound((a || 0) * k));
   if (st.hasFinal) {
     st.amounts = amounts;
-    ppRecalcFinal(c.id);
+    ppRecalcFinal(c.id, c);
   } else {
     // Остаток после округления — в самый крупный этап, кратно 5 000; что не
     // уложилось — в финальный платёж, как при распределении по правилу (он
@@ -25558,11 +25582,11 @@ function ppПравкаРуками(cid) {
   if (итог > 0) st.база = итог;
 }
 
-function ppRecalcFinal(cid) {
+function ppRecalcFinal(cid, состав) {
   const st = ppState[cid];
   if (!st) return;
   if (!st.hasFinal) return; // finalFixed keeps its value; only hasFinal recalcs
-  const contract = getPPContracts().find(c => c.id === cid);
+  const contract = состав || getPPContracts().find(c => c.id === cid);
   const total = ppGetTotal(contract);
   const used = st.amounts.reduce((a,b) => a+b, 0);
   const raw = total - used;
@@ -27101,6 +27125,23 @@ function строкиГарантииПарной(п = ПАР) {
   };
 }
 function getContractVarsKar(ид) {
+  ид = ид || договорОкна();
+  const c = getPPContracts().find(x => x.id === ид);
+  if (!c || c.id !== 1 || !c.sections.some(k => исключенияОсновного.has(k))) {
+    return собратьДанныеДоговора(ид, c);
+  }
+  // Пересчёт на копии: печать не меняет исходный ручной план и другие договоры.
+  const полныйПлан = ppState;
+  const частичный = { ...c, sections: разделыДляДоговора(c), printSubset: true };
+  try {
+    ppState = { ...полныйПлан, [ид]: полныйПлан[ид] && structuredClone(полныйПлан[ид]) };
+    return собратьДанныеДоговора(ид, частичный);
+  } finally {
+    ppState = полныйПлан;
+  }
+}
+
+function собратьДанныеДоговора(ид, c) {
   // Чей договор: 1 — основной (-КАР), 2 — на внутреннюю отделку (-ОТД).
   ид = ид || договорОкна();
   const вид = видДоговора(ид) || 'kar';
@@ -27138,7 +27179,6 @@ function getContractVarsKar(ид) {
   // Resolve total (with discount via ppGetTotal)
   let total = 0;
   try {
-    const c = getPPContracts().find(c => c.id === ид);
     if (c) {
       // Ensure ppState is initialized — user may not have opened the Payment Plan modal yet
       if (!ppState[ид]) ppInitContract(c);
@@ -27204,7 +27244,6 @@ function getContractVarsKar(ид) {
   let paymentRows = [];
   const оплаченныеСлоты = new Set();
   try {
-    const c = getPPContracts().find(c => c.id === ид);
     if (c && !ppState[ид]) ppInitContract(c);
     if (c) подогнатьПланКЦене(c);
     if (c && ppПланОтстал(c)) ppInitContract(c);
@@ -27267,7 +27306,6 @@ function getContractVarsKar(ид) {
   ];
   let acceptanceStages = [];
   try {
-    const c = getPPContracts().find(c => c.id === ид);
     const разделы = c ? c.sections : [];
     const есть = к => разделы.includes(к) && !isPrintSectionEmpty(к);
     acceptanceStages = ЭТАПЫ_ПРИЁМКИ.filter(([к, , слот, вместе]) =>
@@ -27285,7 +27323,6 @@ function getContractVarsKar(ид) {
   // есть (см. строкиГарантии).
   let гарантия = null;
   try {
-    const c = getPPContracts().find(c => c.id === ид);
     if (пар) гарантия = строкиГарантииПарной();
     else if (c) гарантия = строкиГарантии(c.sections || []);
   } catch (e) {}
@@ -28820,7 +28857,7 @@ function htmlСпецификацииДоговора(ид) {
   const былоРазделы = new Set(printActiveSections), былДоговор = printActiveContractId;
   try {
     printActiveContractId = ид;
-    printActiveSections = new Set(c.sections.filter(к => !isPrintSectionEmpty(к)));
+    printActiveSections = new Set(разделыДляДоговора(c).filter(к => !isPrintSectionEmpty(к)));
     buildPrintDoc();
     return htmlСпецификацииДляПечати();
   } finally {
@@ -29128,7 +29165,7 @@ function setPreviewEntity(entity) {
     const main = contractsConfig.find(c => c.id === 1);
     if (main) {
       printActiveContractId = 1;
-      printActiveSections = new Set(main.sections);
+      printActiveSections = new Set(разделыДляДоговора(main));
       renderPrintSectionChecklist();
       buildPrintDoc();
       updatePrintSectionsBar();
@@ -29194,7 +29231,7 @@ function выбратьДоговорОкна(ид) {
   const c = contractsConfig.find(x => x.id === ид);
   if (c && printActiveContractId !== ид) {
     printActiveContractId = ид;
-    printActiveSections = new Set(c.sections);
+    printActiveSections = new Set(разделыДляДоговора(c));
     renderPrintSectionChecklist();
     buildPrintDoc();
     updatePrintSectionsBar();
@@ -30924,6 +30961,11 @@ function ppGetTotal(contract) {
       }
     }
   });
+  // Для печатного поднабора округляем только после обеих скидок, как на листе.
+  if (contract.printSubset) {
+    if (kitDiscountActive()) total *= 1 - KIT_DISCOUNT_PCT / 100;
+    return Math.round(total - текущаяСкидка(total).сумма);
+  }
   // Kit discount (−2%) applies BEFORE the special price when a kit is active —
   // mirrors calc(): the payment plan must use the kit-discounted sum.
   if (typeof kitDiscountActive === 'function' && kitDiscountActive() && typeof KIT_DISCOUNT_PCT === 'number' && KIT_DISCOUNT_PCT > 0) {

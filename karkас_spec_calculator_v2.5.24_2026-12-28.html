@@ -42995,8 +42995,14 @@ let _запросОбщего = 0;
 function состояниеИзБазы(строка) {
   const полное = typeof строка.state === 'string' ? JSON.parse(строка.state) : строка.state;
   const state = { ...полное, ...mergeGranularToState({ ...строка, state: полное }) };
-  // Более свежая общая скидка отменяет разбивку из исходного снимка.
-  if (строка.discount?.discountMode && !строка.discount.contractDiscounts) delete state.contractDiscounts;
+  // В старых строках может быть новая скидка без отдельного spec_state.
+  // Сначала берём полный расчёт, затем применяем сохранённые поля скидки.
+  if (строка.discount && typeof строка.discount === 'object') {
+    for (const key of COLLAB_DISC_KEYS) {
+      if (Object.hasOwn(строка.discount,key)) state[key]=строка.discount[key];
+    }
+    if (строка.discount.discountMode && !строка.discount.contractDiscounts) delete state.contractDiscounts;
+  }
   if (!state.checkedOptions || (state.version != null && state.version !== 1)) throw new Error('Некорректная спецификация');
   return { ...state, version: 1 };
 }

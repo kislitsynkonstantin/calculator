@@ -30968,16 +30968,16 @@ function renderPaymentPlan() {
           <input class="pp-pct" type="number" min="0" max="100" step="0.1"
             value="${st.pcts[i] ?? 0}"
             onfocus="ppЗапомнитьПоле(${contract.id},'п${i}',this.value)"
-            oninput="ppOnPct(${contract.id},${i},this.value)"
-            onblur="ppOnPctBlur(${contract.id},${i},this.value)">
+            oninput="this.dataset.edited=1;ppOnPct(${contract.id},${i},this.value)"
+            onblur="if(this.dataset.edited) ppOnPctBlur(${contract.id},${i},this.value)">
           <span style="font-size:0.65rem;color:var(--gray-light)">%</span>
         </div>
         <div style="display:flex;align-items:center;gap:2px;">
           <input class="pp-amt" type="text" inputmode="numeric"
             value="${ppFmt(st.amounts[i] ?? 0)}"
             onfocus="ppЗапомнитьПоле(${contract.id},${i},this.value)"
-            oninput="ppOnAmtRaw(${contract.id},${i},this.value)"
-            onblur="ppOnAmtBlur(${contract.id},${i},this.value)">
+            oninput="this.dataset.edited=1;ppOnAmtRaw(${contract.id},${i},this.value)"
+            onblur="if(this.dataset.edited) ppOnAmtBlur(${contract.id},${i},this.value)">
           <span style="font-size:0.65rem;color:var(--gray-light)">₽</span>
         </div>
         ${trashBtn(`ppRemoveStage(${contract.id},${i})`)}
@@ -31006,9 +31006,9 @@ function renderPaymentPlan() {
         <div class="pp-pct-wrap">
           <input class="pp-pct" type="number" min="0" max="100" step="0.1"
             value="${st.finalPct}"
-            oninput="ppOnFinalPct(${contract.id},this.value)"
+            oninput="this.dataset.edited=1;ppOnFinalPct(${contract.id},this.value)"
             onfocus="ppЗапомнитьПоле(${contract.id},'фп',this.value)"
-            onblur="ppOnFinalPctBlur(${contract.id},this.value)">
+            onblur="if(this.dataset.edited) ppOnFinalPctBlur(${contract.id},this.value)">
           <span style="font-size:0.65rem;color:var(--gray-light)">%</span>
         </div>
         <div style="display:flex;align-items:center;gap:2px;">
@@ -31016,8 +31016,8 @@ function renderPaymentPlan() {
             value="${ppFmt(finalAmt)}"
             style="color:var(--green-dark);font-weight:700;"
             onfocus="ppЗапомнитьПоле(${contract.id},'ф',this.value)"
-            oninput="ppOnFinalAmtRaw(${contract.id},this.value)"
-            onblur="ppOnFinalAmtBlur(${contract.id},this.value)">
+            oninput="this.dataset.edited=1;ppOnFinalAmtRaw(${contract.id},this.value)"
+            onblur="if(this.dataset.edited) ppOnFinalAmtBlur(${contract.id},this.value)">
           <span style="font-size:0.65rem;color:var(--gray-light)">₽</span>
         </div>
         ${trashBtn(`ppRemoveFinal(${contract.id})`)}
@@ -31283,7 +31283,7 @@ function ppOnPctBlur(cid, idx, val) {
   ppOnPct(cid, idx, val);
   ppПравкаРуками(cid);
   renderPaymentPlan();
-  if (typeof collabSectionChanged === 'function') collabSectionChanged('pp');
+  пометитьПравку('pp');
 }
 
 function ppOnAmtRaw(cid, idx, val) {
@@ -31309,7 +31309,7 @@ function ppOnAmtBlur(cid, idx, val) {
   ppOnAmtRaw(cid, idx, val);
   ppПравкаРуками(cid);
   renderPaymentPlan();
-  if (typeof collabSectionChanged === 'function') collabSectionChanged('pp');
+  пометитьПравку('pp');
 }
 
 function ppOnFinalPct(cid, val) {
@@ -31319,7 +31319,6 @@ function ppOnFinalPct(cid, val) {
   ppState[cid].finalPct = pct;
   ppState[cid].finalAmt = ppRound(total * pct / 100);
   ppПравкаРуками(cid);
-  renderPaymentPlan();
 }
 
 function ppOnFinalPctBlur(cid, val) {
@@ -31329,6 +31328,7 @@ function ppOnFinalPctBlur(cid, val) {
   } catch (e) {}
   ppOnFinalPct(cid, val);
   renderPaymentPlan();
+  пометитьПравку('pp');
 }
 
 // Значение поля на входе в него — «было» для строки журнала.
@@ -31684,6 +31684,14 @@ function ppЖурналРаздела(ключ, было, стало) {
     logEvent('section_moved', logDetails(раздел, [['Договор', было, стало]]));
   } catch (e) {}
 }
+// Не сбрасывать ручные суммы соседних договоров при переносе раздела.
+function ppПослеСменыСостава() {
+  for (const c of getPPContracts()) {
+    if (!ppState[c.id] || ppState[c.id].руками === false) ppInitContract(c);
+    else подогнатьПланКЦене(c);
+  }
+}
+
 function ppЖурналСостава(пары) {
   try { const д = logDetails('Состав договоров', пары); if (д.rows.length) logEvent('payment_plan_changed', д); } catch (e) {}
 }
@@ -31692,7 +31700,7 @@ function ppCmTapUnassign(key) {
   ppЖурналРаздела(key, ppДоговорРаздела(key), 'Не назначено');
   contractsConfig.forEach(c => { c.sections = c.sections.filter(k => k !== key); });
   saveContractsConfig();
-  getPPContracts().forEach(c => ppInitContract(c));
+  ppПослеСменыСостава();
   renderPPContracts();
 }
 
@@ -31768,7 +31776,7 @@ function ppCmMouseUp(e) {
       ppЖурналРаздела(key, ppДоговорРаздела(key), 'Не назначено');
       contractsConfig.forEach(c => { c.sections = c.sections.filter(k => k !== key); });
       saveContractsConfig();
-      getPPContracts().forEach(c => ppInitContract(c));
+      ppПослеСменыСостава();
       renderPPContracts();
     }
     return;
@@ -31792,7 +31800,7 @@ function ppCmTouchEnd(e) {
       ppЖурналРаздела(key, ppДоговорРаздела(key), 'Не назначено');
       contractsConfig.forEach(c => { c.sections = c.sections.filter(k => k !== key); });
       saveContractsConfig();
-      getPPContracts().forEach(c => ppInitContract(c));
+      ppПослеСменыСостава();
       renderPPContracts();
     }
     return;
@@ -31815,7 +31823,7 @@ function ppCmEnd(x,y) {
     contractsConfig.forEach(c=>{c.sections=c.sections.filter(k=>k!==ppCmDragging.key);});
     if(cid!==null){const t=contractsConfig.find(c=>c.id===cid);if(t)t.sections.push(ppCmDragging.key);}
     saveContractsConfig();
-    getPPContracts().forEach(c => ppInitContract(c));
+    ppПослеСменыСостава();
   }
   ppCmDragging=null;
   renderPPContracts();
@@ -31866,7 +31874,7 @@ function кодСоставаПечати_поДоговору(c) {
   if (c.id === 2 || /отделк/i.test(c.name || '')) return 'ОТД';
   return кодИзНазвания(c.name);
 }
-function ppCmDelete(id){{const д=contractsConfig.find(c=>c.id===id); if(д) ppЖурналСостава([['Договор «' + д.name + '»', 'есть', 'удалён']]);}contractsConfig=contractsConfig.filter(c=>c.id!==id);saveContractsConfig();getPPContracts().forEach(c=>ppInitContract(c));renderPPContracts();}
+function ppCmDelete(id){{const д=contractsConfig.find(c=>c.id===id); if(д) ppЖурналСостава([['Договор «' + д.name + '»', 'есть', 'удалён']]);}contractsConfig=contractsConfig.filter(c=>c.id!==id);saveContractsConfig();delete ppState[id];ppПослеСменыСостава();renderPPContracts();}
 
 let ppColorPickerCid = null;
 function ppCmOpenColorPicker(cid, dotEl) {
@@ -31951,7 +31959,7 @@ function ppCmAdd(){
   contractsConfig.push({id:contractsNextId++,name:'Договор '+(contractsConfig.length+1),color:col,sections:[]});
   ppЖурналСостава([['Договор', '', 'добавлен «' + contractsConfig[contractsConfig.length - 1].name + '»']]);
   saveContractsConfig();
-  getPPContracts().forEach(c=>ppInitContract(c));
+  ppПослеСменыСостава();
   renderPPContracts();
 }
 

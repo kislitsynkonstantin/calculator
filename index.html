@@ -33567,10 +33567,9 @@ function парНачало() {
 }
 let ПАР = парНачало();
 
-/* Открыта ли парная этой учётной записи. Расчёт на экране у неё есть, а печати,
-   пресетов и договора ещё нет — поэтому в бою пункт видит только
-   администратор, а на тестовом домене — все. */
-window.STEAM_ROLES = ['admin'];
+/* На основном сайте расчёт доступен администраторам и менеджерам.
+   На тестовом домене его по-прежнему видят все роли. */
+window.STEAM_ROLES = ['admin', 'manager'];
 function парнаяОткрыта() {
   if (window.IS_TEST_DOMAIN) return true;
   return (window.STEAM_ROLES || []).includes(window._sbProfile && window._sbProfile.role);

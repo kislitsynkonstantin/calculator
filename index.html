@@ -31248,6 +31248,12 @@ function ppФинал(cid) {
   return c ? c.payments.find(p => p.final || p.finalFixed) : null;
 }
 function ppЖурнал(cid, пары) {
+  if (ppState[cid]) {
+    ppState[cid].stageEdit = crypto.randomUUID();
+    const а = согласованиеПресета();
+    if (а && !а.signed_at && (а.state === 'approved' || а.payment_review))
+      _согласование.правкаЭтапов = ppState[cid].stageEdit;
+  }
   try {
     const д = logDetails(ppИмяДоговора(cid), пары);
     if (д.rows.length) logEvent('payment_plan_changed', д);
@@ -31414,7 +31420,7 @@ function ppAddStage(cid) {
   ppПравкаРуками(cid);
   ppЖурнал(cid, [['Добавлен этап', '', newStage.label]]);
   renderPaymentPlan();
-  if (typeof collabSectionChanged === 'function') collabSectionChanged('pp');
+  пометитьПравку('pp');
 }
 
 function ppRemoveStage(cid, idx) {
@@ -31435,7 +31441,7 @@ function ppRemoveStage(cid, idx) {
     ppПравкаРуками(cid);
   }
   renderPaymentPlan();
-  if (typeof collabSectionChanged === 'function') collabSectionChanged('pp');
+  пометитьПравку('pp');
 }
 
 function ppRemoveFinal(cid) {
@@ -46794,6 +46800,7 @@ function местаСогласованияHtml(а) {
 // Кто согласовал — для плашки «Согласовано»: «за всех — Константин К.» или
 // «цена — Ольга П., чек-лист — Анна С.».
 function ктоСогласовал(а) {
+  if (а.payment_approved) return 'этапы платежей — ' + имяКратко(а.approved_name || '');
   if (а.for_all && а.check_name) return 'за всех — ' + имяКратко(а.check_name);
   if (а.price_name && а.check_name) return 'цена — ' + имяКратко(а.price_name) + ', чек-лист — ' + имяКратко(а.check_name);
   return а.approved_name ? имяКратко(а.approved_name) : '';
@@ -46849,7 +46856,7 @@ function согласованиеПресета() {
 }
 function согласованиеДействует() {
   const а = согласованиеПресета();
-  return !!(а && а.state === 'approved' && а.approved_print && а.approved_print === отпечатокСостава(составДляСогласования()));
+  return !!(а && !_согласование.правкаЭтапов && а.state === 'approved' && а.approved_print && а.approved_print === отпечатокСостава(составДляСогласования()));
 }
 function когдаСогласования(iso) {
   const д = new Date(iso);
@@ -46874,20 +46881,22 @@ function строкаСогласования(части) {
   return /\.$/.test(т) ? т : т + '.';
 }
 
-async function загрузитьСогласование(заново) {
+async function загрузитьСогласование(заново, записаныЭтапы) {
   const о = пресетКарточки();
   const код = о && о.код ? String(о.код) : '';
   if (!код || !_sb || !_sbUser) return;
   const с = _согласование;
-  if (с.код === код && (с.грузится || (!заново && Date.now() - с.когда < СГ_ПОДРЯД))) return;
-  _согласование = { код, строка: с.код === код ? с.строка : null, грузится: true, когда: 0, ошибка: '', шлём: с.код === код && с.шлём };
+  if (!записаныЭтапы && с.код === код && (с.грузится || (!заново && Date.now() - с.когда < СГ_ПОДРЯД))) return;
+  const запрос = {};
+  _согласование = { код, запрос, правкаЭтапов: с.код === код && с.правкаЭтапов, строка: с.код === код ? с.строка : null, грузится: true, когда: 0, ошибка: '', шлём: с.код === код && с.шлём };
   let строка = null, ошибка = '';
   try {
     const { data, error } = await _sb.from('preset_approvals').select('*').eq('code', код).maybeSingle();
     if (error) throw error;
     строка = data || null;
   } catch (e) { ошибка = (e && e.message) || 'нет связи'; }
-  if (_согласование.код !== код) return;
+  if (_согласование.код !== код || _согласование.запрос !== запрос) return;
+  if (!ошибка && записаныЭтапы === _согласование.правкаЭтапов) delete _согласование.правкаЭтапов;
   // Пока отправка или решение идут в базу, на экране — их итог: прочитанная
   // в это время строка была бы прежней.
   if (_согласование.шлём) { _согласование.грузится = false; return; }
@@ -47020,6 +47029,8 @@ function блокСогласованияHtml(пр) {
   if (!а) {
     h = плашка('pc-ap-off', ЗНАЧОК_ЗАМОК_МАЛ, '<b>Не согласован.</b> ' + (РОЛИ_ДОГОВОРА.includes(window._sbProfile?.role) ? 'Договор открыт и без согласования: вашей роли он доступен всегда.' : 'Договор откроется после согласования.'))
       + отправка('Отправить на согласование');
+  } else if (_согласование.правкаЭтапов) {
+    h = плашка('pc-warm', ЗНАЧОК_ЧАСЫ, '<b>Изменились этапы платежей</b><br>Ждём подтверждения записи графика.');
   } else if (а.state === 'approved' && а.approved_print === отп) {
     h = плашка('pc-ap-ok', ЗНАЧОК_СОГЛАСОВАН, '<b>Согласовано</b> ' + escapeHtml(строкаСогласования([когдаСогласования(а.approved_at), сумма(а.approved_total),
       ктоСогласовал(а)])) + ' Договор можно печатать.')
@@ -47028,6 +47039,14 @@ function блокСогласованияHtml(пр) {
     h = плашка('pc-warm', ЗНАЧОК_ВНИМАНИЕ, '<b>Изменён после согласования</b> — согласование снято.')
       + разницаСогласованияHtml(а.approved_snapshot, сейчас, сКакогоСогласования(а.approved_at))
       + (можноПереотправить(о, а) ? отправка('Отправить на повторное согласование') : '');
+  } else if (а.state === 'pending' && а.payment_review && а.approved_print === отп &&
+             а.current_print === отп) {
+    h = плашка('pc-warm', ЗНАЧОК_ЧАСЫ, '<b>Изменились этапы платежей</b><br>Нужно одно согласование редактора или администратора.');
+    if (можетСогласоватьЭтапы()) {
+      h += '<div class="pc-row">' + кнопка('ap-payments', 'Согласовать', true,
+        _согласование.шлём || открыто > 0 || естьНесохранённыеПропуски()) + '</div>';
+      if (открыто) h += '<div class="pc-hint pc-ap-why">Сначала закройте открытые правки.</div>';
+    }
   } else if (а.state === 'returned') {
     h = плашка('pc-warm', ЗНАЧОК_ВНИМАНИЕ, '<b>Возвращён с правками</b> ' + escapeHtml(строкаСогласования([когдаСогласования(а.decided_at),
       а.decided_name ? имяКратко(а.decided_name) : '']))
@@ -47042,7 +47061,7 @@ function блокСогласованияHtml(пр) {
     // принимала, а место оставалось «ждёт» — оно сверяется с отправленным
     // (Константин, 18.10.2026: «нажимаю согласовать чек-лист, пишет
     // согласован. Но статус тут не меняется»).
-    const устарел = !!(а.sent_print && а.sent_print !== отп);
+    const устарел = !!а.payment_review || !!(а.sent_print && а.sent_print !== отп);
     const м = местоСогласования();
     const согласовать = м === 'price' ? 'Согласовать цену' : 'Согласовать чек-лист';
     if (устарел) {
@@ -47139,6 +47158,39 @@ async function отправитьНаСогласование() {
     showToast('Не удалось отправить на согласование: ' + ((e && e.message) || 'нет связи'));
   }
   отрисоватьСогласование();
+}
+function можетСогласоватьЭтапы() {
+  return ['editor','admin'].includes(window._sbProfile?.role);
+}
+async function согласоватьЭтапы() {
+  const а = согласованиеПресета();
+  if (!а?.payment_review || а.state !== 'pending' || !можетСогласоватьЭтапы() ||
+      _согласование.шлём || открытыхПравокЧата() || естьНесохранённыеПропуски()) return;
+  const отп = отпечатокСостава(составДляСогласования());
+  if (а.approved_print !== отп || а.current_print !== отп) return;
+  const код = String(а.code);
+  _согласование.шлём = true;
+  отрисоватьСогласование();
+  try {
+    const {data,error} = await _sb.rpc('approve_payment_stages', {
+      p_code: код, p_review: а.payment_review, p_print: отп,
+      p_plan: splitStateToGranular(collectState()).payment_plan
+    });
+    if (error || data?.state !== 'approved') throw error || new Error('База не подтвердила согласование');
+    if (_согласование.код !== код) return;
+    _согласование.строка = data;
+    logEvent('approval_approved', logDetails(а.preset_name || '', [['Согласование','','Этапы платежей']]));
+    showToast('Этапы платежей согласованы');
+  } catch (e) {
+    showToast('Не удалось согласовать этапы. ' + (e.message || 'Проверьте связь.'));
+  } finally {
+    if (_согласование.код === код) {
+      _согласование.шлём = false;
+      отрисоватьСогласование();
+      await загрузитьСогласование(true);
+    }
+    if (доскаОткрыта()) загрузитьДоску(true);
+  }
 }
 async function решитьСогласование(решение, место) {
   const о = пресетКарточки();
@@ -49229,6 +49281,7 @@ function доскаКто() { return appSettings && appSettings.boardWho === 'mi
 function доскаЖдётМеня(с) {
   if (с.lost_at || с.signed_at) return false;
   if (проверяющийЛи() && с.state === 'pending' && !доскаИзменёнПослеОтправки(с)) {
+    if (с.payment_review) return можетСогласоватьЭтапы();
     const м = местоСогласования();
     if (м && !доскаМестоСогласовано(с, м)) return true;
   }
@@ -49272,6 +49325,13 @@ async function загрузитьДоску(тихо) {
     if (error) throw error;
     const заказчики = new Map(((кл && кл.data) || []).map(х => [String(х.code), х.client_short]));
     const строки = Array.isArray(data) ? data : [];
+    const ждут = строки.filter(с => с.state === 'pending');
+    if (ждут.length) {
+      const {data: этапы} = await _sb.from('preset_approvals').select('code,payment_review')
+        .in('code', ждут.map(с => с.code));
+      const поКоду = new Map((этапы || []).map(а => [а.code, а.payment_review]));
+      for (const с of ждут) с.payment_review = поКоду.get(с.code);
+    }
     const имена = new Map();
     if (строки.length) {
       try {
@@ -49335,6 +49395,7 @@ function карточкаДоски(с) {
     if (доскаИзменён(с)) метки.push(['warm', 'Ждёт повторного согласования']);
     else if (с.state === 'returned') метки.push(['warm', 'Возвращён с правками']);
     else if (доскаИзменёнПослеОтправки(с)) метки.push(['warm', 'Изменён после отправки']);
+    else if (с.payment_review) метки.push(['warm', 'Изменились этапы платежей']);
     else МЕСТА_СОГЛАСОВАНИЯ.forEach(([м, н]) => метки.push(доскаМестоСогласовано(с, м) ? ['ok', н + ' — согласовано'] : ['', н + ' — ждёт']));
   } else if (ст === 'agreed') {
     метки.push(['ok', с.for_all ? 'Согласовано за всех' : 'Цена и чек-лист']);
@@ -49695,6 +49756,12 @@ function отпечатокДляЗаписи(код) {
   const а = согласованиеПресета() || строкаДоски(код);
   if (!а || а.signed_at || String(_активныйПресетКод()) !== String(код)) return '';
   return отпечатокСостава(составДляСогласования());
+}
+function послеЗаписиЭтапов(код, state) {
+  if (_согласование.код !== String(код) || !_согласование.строка) return;
+  const правка = _согласование.правкаЭтапов;
+  if (!правка || !Object.values(state.ppState || {}).some(s => s?.stageEdit === правка)) return;
+  загрузитьСогласование(true, правка);
 }
 async function сообщитьСохранённыйСостав(код, отп) {
   if (!отп) return;
@@ -51782,6 +51849,7 @@ function нажатиеВКарточке(e) {
     case 'ch-retry': загрузитьЧат(true); break;
     // Согласование расчёта.
     case 'ap-send': отправитьНаСогласование(); break;
+    case 'ap-payments': согласоватьЭтапы(); break;
     case 'ap-ok': решитьСогласование('approved', местоСогласования()); break;
     case 'ap-all': решитьСогласование('approved', 'all'); break;
     case 'ap-back': решитьСогласование('returned', местоСогласования()); break;
@@ -52000,7 +52068,7 @@ async function collabWriteSection(section) {
   }
   const code = _activeSharedCode;
   const state = collectState();
-  const отпечаток = section === 'spec' || section === 'disc' ? отпечатокДляЗаписи(code) : '';
+  const отпечаток = section === 'spec' || section === 'disc' || section === 'pp' ? отпечатокДляЗаписи(code) : '';
   // Картинки в общий пресет уходили целиком, в base64: две фотографии с телефона —
   // мегабайты в одной строке, и так на каждую правку. Хуже того, адресов в строке
   // не оставалось вовсе, и после первой же чужой правки снимки пропадали у всех,
@@ -52024,7 +52092,10 @@ async function collabWriteSection(section) {
   if (section === 'spec')    payload = { spec_state:   splitStateToGranular(state).spec_state };
   if (section === 'req')     payload = { requisites:   splitStateToGranular(state).requisites };
   if (section === 'disc')    payload = { discount:     splitStateToGranular(state).discount };
-  if (section === 'pp')      payload = { payment_plan: splitStateToGranular(state).payment_plan };
+  if (section === 'pp') {
+    payload = { payment_plan: splitStateToGranular(state).payment_plan };
+    if (отпечаток) payload.payment_plan.reviewPrint = отпечаток;
+  }
   if (!payload || !Object.values(payload)[0]) return;
 
   // Skip if nothing changed since last write
@@ -52065,6 +52136,7 @@ async function collabWriteSection(section) {
       if (idx !== -1) Object.assign(_sharedPresets[idx], payload);
       обновитьИмяНаДоске(code, payload.name);
       await сообщитьСохранённыйСостав(code, отпечаток);
+      if (section === 'pp') послеЗаписиЭтапов(code, state);
       // Свой пресет, открытый из «Общих», — правка сразу и в «Мои».
       const св = idx !== -1 ? _sharedPresets[idx] : null;
       if (св && св.author_id === _sbUser.id && св.preset_id) {
@@ -52767,6 +52839,7 @@ async function sbSavePreset(preset, отпечаток = '') {
     if (shortCode && !своёОткрытоВОбщих(preset.id)) {
       try {
         const granular = splitStateToGranular(stateVal);
+        if (отпечаток) granular.payment_plan.reviewPrint = отпечаток;
         const { data: легло, error: linkErr } = await _sb.rpc('save_own_preset_link', {
           p_code: shortCode, p_name: preset.name || null, p_state: stateVal,
           p_spec: granular.spec_state, p_req: granular.requisites,
@@ -52777,6 +52850,7 @@ async function sbSavePreset(preset, отпечаток = '') {
         }
         else if (легло === true) {
           await сообщитьСохранённыйСостав(shortCode, отпечаток);
+          послеЗаписиЭтапов(shortCode, stateVal);
           const св = _sharedPresets.find(sp => sp.short_code === shortCode);
           if (св) Object.assign(св, { state: stateVal, ...granular, name: preset.name, updated_at: new Date().toISOString() });
           обновитьИмяНаДоске(shortCode, preset.name);

@@ -18999,6 +18999,11 @@ function cdOpenSettings(){
     logEvent('discount_changed',logDetails(selectedProject[0],[['Скидка',describe(before,old),describe(contractDiscounts,pct.value)]]));
   };
   render();
+  dlg.onclick=e=>{
+    if(e.target!==dlg)return;
+    const box=dlg.getBoundingClientRect();
+    if(e.clientX<box.left || e.clientX>box.right || e.clientY<box.top || e.clientY>box.bottom)dlg.close();
+  };
   dlg.showModal();dlg.scrollTop=0;
 }
 
@@ -36446,14 +36451,14 @@ function разложитьРасчёт(state) {
     cdEl.value = state.contractDate;
     cdEl.classList.toggle('empty', !state.contractDate);
   }
-  if (state.discountPct != null) document.getElementById('discountPctInput').value = state.discountPct;
+  document.getElementById('discountPctInput').value = state.discountPct ?? 0;
   contractDiscounts=cdCopy(state.contractDiscounts);
   _режимСкидки = state.discountMode === 'сумма' ? 'сумма' : 'процент';
   _скидкаСуммой = Number(state.discountAmt) || 0;
   отметитьГлавноеПолеСкидки();
   const cashEl = document.getElementById('cashDiscountCheck');
   if (cashEl) cashEl.checked = !!state.cashDiscount;
-  if (state.discountUntil != null) document.getElementById('discountUntilDate').value = state.discountUntil;
+  document.getElementById('discountUntilDate').value = state.discountUntil || '';
 
   // Restore contract data extras
   if (state.contractData && typeof CD_FIELDS !== 'undefined') {

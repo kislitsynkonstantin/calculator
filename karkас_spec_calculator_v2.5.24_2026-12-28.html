@@ -13579,6 +13579,7 @@ function onProjectChange() {
     selectedProject = filteredProjects[idx];
   }
   исключенияОсновного.clear();
+  исключенияДоговоров.clear();
   printActiveContractId = null;
   if (selectedProject) printSectionMemory.delete(selectedProject[0]);
   // Свои опции прежнего проекта уходят вместе с ним: их цены считались под
@@ -18834,7 +18835,7 @@ let _скидкаСуммой = 0;          // рубли, когда главн
 // null сохраняет прежний расчёт и формат пресетов без разбивки.
 let contractDiscounts = null;
 function cdCopy(list) {
-  return Array.isArray(list) ? list.map(({id,mode,value})=>({id,mode,value})) : null;
+  return Array.isArray(list) ? list.map(({id,mode,value,excluded})=>({id,mode,value,...(excluded?.length?{excluded:[...excluded]}:{})})) : null;
 }
 function cdCut(base,rule) {
   if (!rule || base<=0) return 0;
@@ -18847,9 +18848,15 @@ function cdCut(base,rule) {
 function cdBases() {
   const factor = currentTech!=='steam' && kitDiscountActive() ? 1-KIT_DISCOUNT_PCT/100 : 1;
   let sum=0;
-  const used=new Set(contractsConfig.flatMap(c=>c.sections));
+  // Скидка, заданная на сокращённый состав, не переходит на снятые разделы.
+  // В полном расчёте они остаются по исходной цене.
+  const scoped=contractsConfig.map(c=>{
+    const excluded=contractDiscounts?.find(d=>d.id===c.id)?.excluded;
+    return excluded?.length ? {...c,sections:c.sections.filter(k=>!excluded.includes(k))} : c;
+  });
+  const used=new Set(scoped.flatMap(c=>c.sections));
   const free=Object.keys(_secTotalsCache||{}).filter(k=>!used.has(k));
-  const groups=free.length ? [...contractsConfig,{id:null,sections:free,name:'Вне договоров'}] : contractsConfig;
+  const groups=free.length ? [...scoped,{id:null,sections:free,name:'Вне договоров'}] : scoped;
   return groups.map(c=>{
     const before=Math.round(sum*factor);
     const raw=c.sections.reduce((a,k)=>a+(_secTotalsCache?.[k]||0),0);
@@ -18891,7 +18898,8 @@ function cdPart(sections) {
     } else if(c.raw){
       const part=c.sections.reduce((a,k)=>a+(keys.has(k)?_secTotalsCache[k]||0:0),0);
       base+=Math.round(c.base*part/c.raw);
-      cut+=Math.round(amount*Math.max(0,Math.min(1,part/c.raw)));
+      cut+=rule?.mode==='pct' ? cdCut(Math.round(c.base*part/c.raw),rule)
+        : Math.round(amount*Math.max(0,Math.min(1,part/c.raw)));
     }
   }
   return {base,cut};
@@ -18904,20 +18912,28 @@ function cdOpenSettings(){
   const money=n=>n.toLocaleString('ru-RU')+' ₽';
   const pct=document.getElementById('discountPctInput');
   const total=Math.round(window._итогДоСкидки||0);
-  const rows=cdBases().filter(c=>c.id!=null);
-  const extra=total-rows.reduce((n,c)=>n+c.base,0);
-  const snapshot=()=>JSON.stringify([activePresetId,currentTech,selectedProject[0],cdBases().map(c=>[c.id,c.sections,c.name,c.base]),снятьСкидку()]);
+  // У каждого договора свой выбор. Общий набор галочек текущего окна
+  // печати может относиться к другому договору.
+  const rows=contractsConfig.map(c=>{
+    const sections=разделыДляДоговора(c);
+    const excluded=c.sections.filter(k=>!sections.includes(k));
+    return {...c,...cdPart(sections),excluded};
+  });
+  const selectedTotal=rows.reduce((n,c)=>n+c.base,0);
+  const snapshot=()=>JSON.stringify([activePresetId,currentTech,selectedProject[0],параметрыПечати(),cdBases().map(c=>[c.id,c.sections,c.name,c.base]),снятьСкидку()]);
   const start=snapshot();
   let split=true;
   const all={name:'Весь комплект',base:total,mode:_режимСкидки==='сумма'?'amt':'pct',
     value:_режимСкидки==='сумма'?_скидкаСуммой:Number(pct.value)};
   const saving=cdWholeCut();
-  const shares=cdShares(cdBases(),saving);
-  rows.forEach((c,i)=>{
+  rows.forEach(c=>{
     const d=contractDiscounts?.find(x=>x.id===c.id);
-    const share=shares[i];
-    c.mode=d?.mode||(!contractDiscounts && saving?'amt':'pct');
-    c.value=d?.value??(contractDiscounts?0:share);
+    const same=JSON.stringify(d?.excluded||[])===JSON.stringify(c.excluded);
+    const keep=d && (same || (d.mode==='pct' && !d.excluded?.length));
+    c.mode=keep ? d.mode : (c.cut || (!contractDiscounts && saving) ? 'amt':'pct');
+    c.value=keep ? d.value : c.cut;
+    c.original=d;
+    c.initial=[c.mode,c.value];
   });
   const visible=()=>split?rows:[all];
   function update(){
@@ -18935,7 +18951,7 @@ function cdOpenSettings(){
       el.querySelector('.net strong').textContent=error?'—':money(c.base-amount);
     });
     $('#cdSaving').textContent=valid?money(cut):'—';
-    $('#cdGrand').textContent=valid?money(total-cut):'—';
+    $('#cdGrand').textContent=valid?money((split?selectedTotal:total)-cut):'—';
     $('#cdApply').disabled=!valid;
   }
   function render(){
@@ -18944,7 +18960,7 @@ function cdOpenSettings(){
       b.onclick=()=>{split=!!i;render()};
     });
     $('.help').textContent=split?'При печати одного договора учитывается только его скидка.':'Общая скидка распределяется между договорами пропорционально их стоимости.';
-    if(split && extra) $('.help').textContent+=' Вне договоров осталось '+money(extra)+' без скидки.';
+    if(split && selectedTotal!==total) $('.help').textContent='Итог по отмеченным разделам каждого договора. Состав можно изменить в меню «Разделы» при печати.';
     $('#cdRows').replaceChildren();
     for(const c of visible()){
       const el=c.el=document.createElement('div');
@@ -18987,7 +19003,9 @@ function cdOpenSettings(){
     }
     const before=contractDiscounts;
     const old=pct.value;
-    contractDiscounts=split?cdCopy(rows):null;
+    contractDiscounts=split?cdCopy(rows.map(c=>
+      c.original && c.initial[0]===c.mode && c.initial[1]===c.value ? c.original : c
+    )):null;
     _режимСкидки=split||all.mode==='amt'?'сумма':'процент';
     if(!split){
       _скидкаСуммой=all.mode==='amt'?all.value:0;
@@ -21156,16 +21174,23 @@ let printHideSectionTotals = false;
 // Только явно снятые разделы основного договора. Пустые разделы остаются
 // доступными, если в расчёт позже добавят позиции.
 let исключенияОсновного = new Set();
+const исключенияДоговоров = new Map();
 function разделыДляДоговора(c) {
-  return c.id === 1 ? c.sections.filter(k => !исключенияОсновного.has(k)) : c.sections;
+  const off=c.id===1 ? исключенияОсновного : исключенияДоговоров.get(c.id);
+  return off?.size ? c.sections.filter(k=>!off.has(k)) : c.sections;
 }
 function параметрыПечати() {
   return { params: !!printShowParams, totals: !printHideSectionTotals, images: !!printImagesEnabled,
+    ...(исключенияДоговоров.size ? { contractExcluded: Array.from(исключенияДоговоров,([id,keys])=>[id,[...keys]]) } : {}),
     ...(исключенияОсновного.size ? { mainExcluded: [...исключенияОсновного] } : {}) };
 }
 function задатьПараметрыПечати(п) {
   п = п || {};
   исключенияОсновного = new Set(Array.isArray(п.mainExcluded) ? п.mainExcluded : []);
+  исключенияДоговоров.clear();
+  for(const [id,keys] of (Array.isArray(п.contractExcluded)?п.contractExcluded:[])){
+    if(Array.isArray(keys)&&keys.length)исключенияДоговоров.set(id,new Set(keys));
+  }
   printActiveContractId = исключенияОсновного.size ? 1 : null;
   if (selectedProject) printSectionMemory.delete(selectedProject[0]);
   printShowParams = п.params !== false;
@@ -21563,9 +21588,14 @@ function togglePrintSection(key, checked, focusKey) {
     const чужой = [...printActiveSections].some(k => !свои.has(k));
     const своихНет = ![...printActiveSections].some(k => свои.has(k));
     if (!c || чужой || своихНет) printActiveContractId = null;
-    else if (c.id === 1) {
-      if (checked) исключенияОсновного.delete(key);
-      else исключенияОсновного.add(key);
+    else {
+      const off=c.id===1 ? исключенияОсновного : исключенияДоговоров.get(c.id)||new Set();
+      if (checked) off.delete(key);
+      else off.add(key);
+      if(c.id!==1){
+        if(off.size) исключенияДоговоров.set(c.id,off);
+        else исключенияДоговоров.delete(c.id);
+      }
       if (!ограниченнаяПравкаОбщего()) пометитьПравку('spec');
     }
   }
@@ -27586,7 +27616,7 @@ function строкиГарантииПарной(п = ПАР) {
 function getContractVarsKar(ид) {
   ид = ид || договорОкна();
   const c = getPPContracts().find(x => x.id === ид);
-  if (!c || c.id !== 1 || !c.sections.some(k => исключенияОсновного.has(k))) {
+  if (!c || разделыДляДоговора(c).length===c.sections.length) {
     return собратьДанныеДоговора(ид, c);
   }
   // Пересчёт на копии: печать не меняет исходный ручной план и другие договоры.
